@@ -84,8 +84,9 @@ function encodeTheme(theme) {
  * @param {import("./share-code.mjs").ShareReport} report
  * @param {import("./share-code.mjs").SharePeriod} key
  * @param {import("./share-code.mjs").CardTheme} [theme]
+ * @param {number} [dayIdx] the day picked in the widget; the period's own when none is
  */
-export function encodeShare(report, key, theme = DEFAULT_THEME) {
+export function encodeShare(report, key, theme = DEFAULT_THEME, dayIdx = report.periods[key].defaultDayIdx) {
   const period = report.periods[key];
   const subscriptions = mergeRows(period.subscriptionRows, toolCode, (a, b) => ({ ...a, tokens: a.tokens + b.tokens }))
     .map(([code, row]) => `${code}-${b36(row.tokens)}-${Math.max(0, PLANS.indexOf(row.planLabel))}`);
@@ -97,7 +98,7 @@ export function encodeShare(report, key, theme = DEFAULT_THEME) {
     deltaUsd: a.deltaUsd + b.deltaUsd,
   })).map(([code, row]) => `${code}-${b36(row.tokens)}-${cents(row.paidUsd)}-${cents(row.deltaUsd)}`);
   const grid = encodeGrid(report.activityGrid);
-  const day = report.activityGrid[period.defaultDayIdx];
+  const day = report.activityGrid[dayIdx];
   return [
     `v2_${key}`,
     [b36(period.totalTokens), b36(period.inputTokens), b36(period.outputTokens), b36(period.cachePct, 100)].join("-"),
@@ -106,7 +107,7 @@ export function encodeShare(report, key, theme = DEFAULT_THEME) {
     `${codes(period.subscriptionIcons)}-${codes(period.apiIcons)}`,
     grid === "0" || !day
       ? "0"
-      : [b36(period.defaultDayIdx), b36(day.totalTokens), b36(day.inputTokens), b36(day.outputTokens), cents(day.totalUsd), codes(day.activeTools)].join("-"),
+      : [b36(dayIdx), b36(day.totalTokens), b36(day.inputTokens), b36(day.outputTokens), cents(day.totalUsd), codes(day.activeTools)].join("-"),
     grid,
     encodeTheme(theme),
   ].join(".");

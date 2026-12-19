@@ -1203,6 +1203,8 @@ export async function fetchFluenceData(options) {
 
   return {
     summaries,
+    // 403 is a working key that may not read usage.
+    keyRefused: unavailable && allRes.status === 401,
     keyReport: keyRes.ok ? keyRes.data : null,
     plan: formatPlanSummary(rawPlan),
     balanceUsd,
@@ -2764,6 +2766,7 @@ export async function collectUsage(options = {}) {
   return {
     now, timeZone, bounds, baseUrl, apiKey, catalog, fluenceData, planByTool,
     externalEntries, subscriptionEntries, gatewayEntries, fluenceActivity, accountUnavailable,
+    keyRefused: fluenceData?.keyRefused === true,
     ...(codexScan.unreadLogs > 0 ? { unreadLogs: codexScan.unreadLogs } : {}),
   };
 }
@@ -2880,10 +2883,10 @@ export function spendReport(usage) {
         deltaLabel: savedUsd > 0 ? `-${formatUsd(savedUsd)}` : "",
         isSaved: true,
       });
-    } else if (usage.accountUnavailable) {
+    } else if (usage.accountUnavailable || usage.keyRefused) {
       meteredApiRows.push({
         id: "fluence", name: "Fluence", tokens: 0, tokensLabel: "–", inputTokens: 0, outputTokens: 0, cachedTokens: 0, inOutLabel: "",
-        paidUsd: 0, paidLabel: "Unavailable", deltaUsd: 0, deltaLabel: "", isSaved: true,
+        paidUsd: 0, paidLabel: usage.keyRefused ? "Key refused" : "Unavailable", deltaUsd: 0, deltaLabel: "", isSaved: true,
       });
     }
     for (const prov of extByProv.values()) {
@@ -3031,6 +3034,7 @@ export function spendReport(usage) {
     balanceUsd: fluenceData?.balanceUsd ?? null,
     balanceLabel: fluenceData?.balanceLabel ?? null,
     ...(usage.accountUnavailable ? { accountUnavailable: true } : {}),
+    ...(usage.keyRefused ? { keyRefused: true } : {}),
     ...(usage.unreadLogs ? { unreadLogs: usage.unreadLogs } : {}),
   };
 }

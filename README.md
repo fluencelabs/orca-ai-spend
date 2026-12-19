@@ -14,7 +14,7 @@ All time, 30 days, 7 days and today, with a year of daily activity by model fami
 orca plugin install fluencelabs/orca-ai-spend
 ```
 
-On Linux the command is `orca-ide`. It lists what the plugin can access and prints the `--approve` command that installs it. Or use Settings → Plugins in Orca.
+Run it in an Orca terminal. It lists what the plugin can access and prints the `--approve` command that installs it. Or use Settings → Plugins in Orca.
 
 ## What leaves your computer
 
@@ -33,7 +33,7 @@ Your coding tools' logs are read on your computer. Prompts, answers, code, file 
 
 The Fluence API key is optional. It is looked up in this order: the key you add in the card (kept in Orca's encrypted secrets), the macOS Keychain entries `fluence-ai-api-key` and `codex-fluence-api-key`, `~/.config/opencode/opencode.json`, `~/.pi/agent/models.json` or `auth.json`.
 
-On your computer the plugin writes an index of log files to `~/.cache/ai-spend` and, when you join, the machine ID to `~/.fluence/usage-source.json`.
+On your computer the plugin writes an index of log files to `~/.cache/ai-spend` and, when you join, the machine ID to `~/.fluence/usage-source.json`; until you confirm in the browser, the join waits in `~/.fluence/usage-join.json`.
 
 ## Remove
 

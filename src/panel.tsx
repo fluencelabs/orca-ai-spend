@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { openUrl, request, whenBlocked } from "./orca-sdk";
+import { openUrl, request, useRealtime, whenBlocked } from "./orca-sdk";
 import Widget from "./widget.mjs";
 import "./panel.css";
 
@@ -11,14 +11,21 @@ function KeyRow() {
   const [key, setKey] = useState("");
   const [failed, setFailed] = useState(false);
   const [keyring, setKeyring] = useState(true);
-  useEffect(() => {
-    request<{ saved: boolean }>("hasKey").then((answer) => setSaved(answer.saved), () => setSaved(false));
+  const [refused, setRefused] = useState(false);
+  const load = useCallback(() => {
+    request<{ saved: boolean; refused: boolean }>("hasKey").then((answer) => {
+      setSaved(answer.saved);
+      setRefused(answer.saved && answer.refused);
+    }, () => setSaved((known) => known ?? false));
   }, []);
+  useEffect(load, [load]);
+  useRealtime("spend-updated", load);
   if (saved === null) return null;
 
   const store = (next: string | null) => request<{ saved: boolean; keyring?: false }>("setKey", { key: next }).then((answer) => {
     setKeyring(answer.keyring !== false);
     setSaved(answer.saved);
+    setRefused(false);
     setOpen(false);
     setKey("");
     setFailed(false);
@@ -32,7 +39,7 @@ function KeyRow() {
   if (!open) {
     return (
       <div className="key-row">
-        <span>Fluence API key</span>
+        <span>{refused ? "Fluence API key refused" : "Fluence API key"}</span>
         <button type="button" onClick={() => (saved ? void store(null) : setOpen(true))}>{failed ? "Try again" : saved ? "Remove" : "Add"}</button>
       </div>
     );

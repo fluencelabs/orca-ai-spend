@@ -140,12 +140,38 @@ export function readSource(homeDir = os.homedir()) {
 
 /** @param {ReturnType<typeof readSource>} source @param {string} [homeDir] */
 export function writeSource(source, homeDir = os.homedir()) {
-  const file = sourceFile(homeDir);
+  writePrivate(sourceFile(homeDir), source);
+}
+
+/** The site ends a join nobody finished in this time. */
+const JOIN_EXPIRES_MS = 15 * 60_000;
+
+/** @param {string} homeDir */
+const joinFile = (homeDir) => path.join(homeDir, ".fluence", "usage-join.json");
+
+/** @param {string} file @param {unknown} value */
+function writePrivate(file, value) {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const draft = `${file}.${process.pid}.tmp`;
-  writeFileSync(draft, JSON.stringify(source), { mode: 0o600 });
+  writeFileSync(draft, JSON.stringify(value), { mode: 0o600 });
   chmodSync(draft, 0o600);
   renameSync(draft, file);
+}
+
+/**
+ * The join this person has yet to finish in the browser, whichever client started it, or null. It outlives that client:
+ * the next one to ask for the ranking collects the token.
+ * @param {string} [homeDir]
+ * @returns {import("./ranking.mjs").PendingJoin | null}
+ */
+export function pendingJoin(homeDir = os.homedir()) {
+  try {
+    const { url, code, secret, until } = JSON.parse(readFileSync(joinFile(homeDir), "utf8"));
+    const isOpen = [url, code, secret].every((part) => typeof part === "string" && part) && until > Date.now();
+    return isOpen && !readSource(homeDir).token ? { url, code, secret, until } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The hosts of AI Spend by name. The site tells BB, VS Code and the rest apart; the machine's label names the host. */
@@ -188,7 +214,9 @@ export async function startJoin({ client, report, homeDir = os.homedir(), origin
       machine: source.machine, client: client === "bb" || client === "vscode" ? client : "cli", label: machineLabel(client), ...preview(report),
     }),
   });
-  return /** @type {{ url: string, code: string, secret: string }} */ (body);
+  const { url, code, secret } = /** @type {{ url: string, code: string, secret: string }} */ (body);
+  writePrivate(joinFile(homeDir), { url, code, secret, until: Date.now() + JOIN_EXPIRES_MS });
+  return { url, code, secret };
 }
 
 /**
@@ -196,9 +224,16 @@ export async function startJoin({ client, report, homeDir = os.homedir(), origin
  * @param {{ code: string, secret: string, homeDir?: string, origin?: string, fetchImpl?: typeof fetch }} options
  */
 export async function claimJoin({ code, secret, homeDir = os.homedir(), origin, fetchImpl }) {
-  const { status, body } = await call("/api/top/link/claim", { method: "POST", origin, fetchImpl, body: JSON.stringify({ code, secret }) });
+  const { status, body } = await call("/api/top/link/claim", { method: "POST", origin, fetchImpl, body: JSON.stringify({ code, secret }) }).catch((error) => {
+    // A newer join has a code of its own and stays open.
+    if (error.status === 410 && pendingJoin(homeDir)?.code === code) rmSync(joinFile(homeDir), { force: true });
+    throw error;
+  });
   if (status === 202) return false;
-  writeSource({ ...readSource(homeDir), ...UNLINKED, token: body.token }, homeDir);
+  const source = readSource(homeDir);
+  // The same link always brings the same token, and another client may have collected it and sent the totals already.
+  if (source.token !== body.token) writeSource({ ...source, ...UNLINKED, token: body.token }, homeDir);
+  rmSync(joinFile(homeDir), { force: true });
   return true;
 }
 
@@ -237,6 +272,8 @@ export async function syncRanking({ usage, homeDir = os.homedir(), origin, fetch
  * @param {{ homeDir?: string, origin?: string, fetchImpl?: typeof fetch }} [options]
  */
 export async function leaveRanking({ homeDir = os.homedir(), origin, fetchImpl } = {}) {
+  // Who leaves does not come back through a join left open.
+  rmSync(joinFile(homeDir), { force: true });
   const source = readSource(homeDir);
   if (!source.token) return false;
   try {
@@ -276,6 +313,9 @@ const SYNC_EVERY = 5 * 60_000;
  * @returns {Promise<import("./ranking.mjs").RankingState>}
  */
 export async function rankingState({ usage, report, force = false, homeDir = os.homedir(), origin, fetchImpl }) {
+  const pending = pendingJoin(homeDir);
+  // Not finished, over, or no connection: the offer stands.
+  if (pending) await claimJoin({ ...pending, homeDir, origin, fetchImpl }).catch(() => {});
   const { token, at, place: last } = readSource(homeDir);
   if (token) {
     const fresh = !force && last && usage.now.getTime() - at < SYNC_EVERY;

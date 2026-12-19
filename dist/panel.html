@@ -14495,7 +14495,7 @@ input:focus-visible {
   function encodeTheme(theme) {
     return `${theme.dark ? "d" : "l"}${THEME_COLORS.map((name) => theme[name].slice(1).toLowerCase()).join("")}`;
   }
-  function encodeShare(report, key, theme = DEFAULT_THEME) {
+  function encodeShare(report, key, theme = DEFAULT_THEME, dayIdx = report.periods[key].defaultDayIdx) {
     const period = report.periods[key];
     const subscriptions = mergeRows(period.subscriptionRows, toolCode, (a, b) => ({ ...a, tokens: a.tokens + b.tokens })).map(([code, row]) => `${code}-${b36(row.tokens)}-${Math.max(0, PLANS.indexOf(row.planLabel))}`);
     const apis = mergeRows(period.meteredApiRows.filter((row) => row.tokens > 0 || row.paidUsd > 0), apiCode, (a, b) => ({
@@ -14505,14 +14505,14 @@ input:focus-visible {
       deltaUsd: a.deltaUsd + b.deltaUsd
     })).map(([code, row]) => `${code}-${b36(row.tokens)}-${cents(row.paidUsd)}-${cents(row.deltaUsd)}`);
     const grid = encodeGrid(report.activityGrid);
-    const day = report.activityGrid[period.defaultDayIdx];
+    const day = report.activityGrid[dayIdx];
     return [
       `v2_${key}`,
       [b36(period.totalTokens), b36(period.inputTokens), b36(period.outputTokens), b36(period.cachePct, 100)].join("-"),
       subscriptions.join("_") || "0",
       apis.join("_") || "0",
       `${codes(period.subscriptionIcons)}-${codes(period.apiIcons)}`,
-      grid === "0" || !day ? "0" : [b36(period.defaultDayIdx), b36(day.totalTokens), b36(day.inputTokens), b36(day.outputTokens), cents(day.totalUsd), codes(day.activeTools)].join("-"),
+      grid === "0" || !day ? "0" : [b36(dayIdx), b36(day.totalTokens), b36(day.inputTokens), b36(day.outputTokens), cents(day.totalUsd), codes(day.activeTools)].join("-"),
       grid,
       encodeTheme(theme)
     ].join(".");
@@ -14903,13 +14903,13 @@ input:focus-visible {
     facebook: "Share on Facebook",
     threads: "Share on Threads"
   };
-  function ShareRow({ report, periodKey, linked }) {
+  function ShareRow({ report, periodKey, dayIdx, linked }) {
     const rpc2 = useRpc();
     const rowRef = (0, import_react2.useRef)(null);
     const [theme, setTheme] = (0, import_react2.useState)(DEFAULT_THEME);
     const navigate = useBbNavigate();
     const [copy, setCopy] = (0, import_react2.useState)("idle");
-    const payload = (0, import_react2.useMemo)(() => encodeShare(report, periodKey, theme), [report, periodKey, theme]);
+    const payload = (0, import_react2.useMemo)(() => encodeShare(report, periodKey, theme, dayIdx), [report, periodKey, theme, dayIdx]);
     const origin = new URL(report.signupUrl).origin;
     const readTheme = (0, import_react2.useCallback)(() => {
       const card = rowRef.current?.closest(".fl-w-card");
@@ -14929,7 +14929,7 @@ input:focus-visible {
     const copyLink = async () => {
       setCopy("busy");
       try {
-        const { url } = await rpc2.call("createShareLink", { payload: encodeShare(report, periodKey, readTheme()) });
+        const { url } = await rpc2.call("createShareLink", { payload: encodeShare(report, periodKey, readTheme(), dayIdx) });
         setCopy(await experimental_copyToClipboard({ text: url }) ? "copied" : "failed");
       } catch {
         setCopy("failed");
@@ -15100,7 +15100,7 @@ input:focus-visible {
           tab
         )) }),
         /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-w-head-right", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ShareRow, { report, periodKey, linked: ranking.state === "joined" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ShareRow, { report, periodKey, dayIdx: activeDayIdx, linked: ranking.state === "joined" }),
           /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
             "span",
             {
@@ -15398,13 +15398,20 @@ input:focus-visible {
     const [key, setKey] = (0, import_react3.useState)("");
     const [failed, setFailed] = (0, import_react3.useState)(false);
     const [keyring, setKeyring] = (0, import_react3.useState)(true);
-    (0, import_react3.useEffect)(() => {
-      request("hasKey").then((answer) => setSaved(answer.saved), () => setSaved(false));
+    const [refused, setRefused] = (0, import_react3.useState)(false);
+    const load = (0, import_react3.useCallback)(() => {
+      request("hasKey").then((answer) => {
+        setSaved(answer.saved);
+        setRefused(answer.saved && answer.refused);
+      }, () => setSaved((known) => known ?? false));
     }, []);
+    (0, import_react3.useEffect)(load, [load]);
+    useRealtime("spend-updated", load);
     if (saved === null) return null;
     const store = (next) => request("setKey", { key: next }).then((answer) => {
       setKeyring(answer.keyring !== false);
       setSaved(answer.saved);
+      setRefused(false);
       setOpen(false);
       setKey("");
       setFailed(false);
@@ -15416,7 +15423,7 @@ input:focus-visible {
     if (!keyring) return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "key-row", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "Fluence API key: no system keyring" }) });
     if (!open) {
       return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "key-row", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "Fluence API key" }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: refused ? "Fluence API key refused" : "Fluence API key" }),
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", onClick: () => saved ? void store(null) : setOpen(true), children: failed ? "Try again" : saved ? "Remove" : "Add" })
       ] });
     }

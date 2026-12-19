@@ -1,6 +1,6 @@
 import { collectUsage, spendReport } from "./engine.mjs";
 import { openPanel } from "./open-panel.mjs";
-import { claimJoin, leaveRanking, rankingState, RANKING_URL, readSource, startJoin } from "./ranking.mjs";
+import { claimJoin, leaveRanking, pendingJoin, rankingState, RANKING_URL, readSource, startJoin } from "./ranking.mjs";
 
 /*
   The plugin's own process: reads local usage, answers the panel and keeps today's figure in the status bar. Nothing about
@@ -51,6 +51,8 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
   let retryMs = FIRST_RETRY_MS;
   /** The figures held lack prices or the Fluence account. */
   let incomplete = false;
+  /** Fluence did not accept the key kept here. */
+  let refused = false;
   let stopped = false;
 
   /** @param {unknown} error */
@@ -79,6 +81,7 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
         // Today's figures with the account are worth more than fresh ones without it.
         acceptMissingAccount: !(cached && isToday(cached.report) && !cached.report.accountUnavailable),
       });
+      refused = Boolean(settingApiKey) && usage.keyRefused === true;
       const report = spendReport(usage);
       cached = { at: Date.now(), report };
       post("spend-updated");
@@ -172,7 +175,7 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
       const { url, text } = await response.json();
       return { url, text };
     },
-    hasKey: async () => ({ saved: Boolean(await orca.secrets.get(KEY)) }),
+    hasKey: async () => ({ saved: Boolean(await orca.secrets.get(KEY)), refused }),
     /** @param {{ key: string | null }} input */
     async setKey({ key }) {
       if (key) {
@@ -202,6 +205,10 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
     await running?.catch(() => {});
     refresh().catch(log);
   });
+
+  // Orca may have been closed while the person was in the browser.
+  const pending = pendingJoin(homeDir);
+  if (pending) awaitJoin(pending, pending.until);
 
   refresh().catch(log);
   const timer = setInterval(() => refresh().catch(log), REFRESH_EVERY_MS);

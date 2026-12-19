@@ -414,13 +414,13 @@ const SHARE_LABELS: Record<ShareTarget, string> = {
  * Shares the open period in the widget's own colours. Fluence saves the card when the reader picks a target; from a linked
  * machine the plugin saves it first, so the card carries its owner's name and place.
  */
-function ShareRow({ report, periodKey, linked }: { report: SpendReportDto; periodKey: PeriodKeyDto; linked: boolean }) {
+function ShareRow({ report, periodKey, dayIdx, linked }: { report: SpendReportDto; periodKey: PeriodKeyDto; dayIdx: number; linked: boolean }) {
   const rpc = useRpc<typeof rpcContract>();
   const rowRef = useRef<HTMLSpanElement | null>(null);
   const [theme, setTheme] = useState<CardTheme>(DEFAULT_THEME);
   const navigate = useBbNavigate();
   const [copy, setCopy] = useState<"idle" | "busy" | "copied" | "failed">("idle");
-  const payload = useMemo(() => encodeShare(report, periodKey, theme), [report, periodKey, theme]);
+  const payload = useMemo(() => encodeShare(report, periodKey, theme, dayIdx), [report, periodKey, theme, dayIdx]);
   const origin = new URL(report.signupUrl).origin;
 
   // The theme can change at any time, so it is read again whenever someone reaches for Share.
@@ -443,7 +443,7 @@ function ShareRow({ report, periodKey, linked }: { report: SpendReportDto; perio
   const copyLink = async () => {
     setCopy("busy");
     try {
-      const { url } = await rpc.call("createShareLink", { payload: encodeShare(report, periodKey, readTheme()) });
+      const { url } = await rpc.call("createShareLink", { payload: encodeShare(report, periodKey, readTheme(), dayIdx) });
       setCopy((await experimental_copyToClipboard({ text: url })) ? "copied" : "failed");
     } catch {
       setCopy("failed");
@@ -635,7 +635,7 @@ function AgentUsageSpendWidget({
             ))}
           </div>
           <div className="fl-w-head-right">
-            <ShareRow report={report} periodKey={periodKey} linked={ranking.state === "joined"} />
+            <ShareRow report={report} periodKey={periodKey} dayIdx={activeDayIdx} linked={ranking.state === "joined"} />
             <span
               ref={infoWrapRef}
               className="fl-info-wrap"
