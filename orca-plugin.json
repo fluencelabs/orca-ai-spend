@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "ai-spend",
   "name": "AI Spend",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "What your AI calls would cost on Fluence, every coding tool and subscription in one card, and your place in the Top 100 AI builders.",
   "author": { "name": "Fluence", "url": "https://fluence.ai" },
   "repository": "https://github.com/fluencelabs/orca-ai-spend",
