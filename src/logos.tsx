@@ -141,7 +141,7 @@ export function ToolLogoSvg({ id, size = 15, colors = THEME }: { id: string; siz
   if (key === "roo-code") {
     return (
       <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} aria-hidden="true" viewBox="0 0 64 64" fill="none">
-        <rect width="15" height="15" aria-hidden="true" rx="14" fill="#18181b" />
+        <rect width="64" height="64" rx="14" fill="#18181b" />
         <path d="M18 46V18h14.5c6.6 0 11.5 4.2 11.5 10.2 0 4.5-2.6 8.1-6.9 9.5L45.5 46h-8.2l-7.4-7.4H25V46h-7Zm7-13.5h7c3.1 0 5-1.7 5-4.3s-1.9-4.2-5-4.2h-7v8.5Z" fill="#f4f4f5" />
         <circle cx="44" cy="20" r="4" fill="#7c3aed" />
       </svg>

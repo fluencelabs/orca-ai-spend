@@ -14,13 +14,14 @@ export function pluginKey(file) {
 
 /**
  * Orca has no host method that opens a panel; its command line does. The app carries a copy beside the script that runs
- * this worker; `orca` on the PATH is there only when the person installed it.
+ * this worker; on the PATH it is there only when the person installed it, and on Linux it is `orca-ide` (`orca` is a screen reader).
  * @param {string[]} argv
+ * @param {string} platform
  * @returns {[string, string[]]}
  */
-export function orcaCommand(argv = process.argv) {
+export function orcaCommand(argv = process.argv, platform = process.platform) {
   const bundled = resolve(argv[1] ?? "", "../../cli/index.js");
-  return existsSync(bundled) ? [process.execPath, [bundled]] : ["orca", []];
+  return existsSync(bundled) ? [process.execPath, [bundled]] : [platform === "linux" ? "orca-ide" : "orca", []];
 }
 
 export async function openPanel() {

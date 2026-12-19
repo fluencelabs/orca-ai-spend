@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { apiCode, familyCode, toolCode } from "./codes.mjs";
-import { localDayString, matchCatalogModel, shiftUtcDay } from "./spend-engine.mjs";
+import { fetchTwice, localDayString, matchCatalogModel, shiftUtcDay } from "./spend-engine.mjs";
 
 /*
   The ranking of AI builders, the machine's side (docs/specs/vibe-coder-ranking.md): daily totals go out once the member
@@ -165,7 +165,7 @@ class RankingError extends Error {
 
 /** @param {string} route @param {RequestInit & { origin?: string, fetchImpl?: typeof fetch, timeoutMs?: number }} options */
 async function call(route, { origin = RANKING_URL, fetchImpl = fetch, timeoutMs = 20_000, ...init }) {
-  const response = await fetchImpl(new URL(route, origin), {
+  const response = await fetchTwice(fetchImpl, new URL(route, origin), {
     ...init,
     headers: { "content-type": "application/json", ...init.headers },
     signal: AbortSignal.timeout(timeoutMs),
@@ -239,7 +239,12 @@ export async function syncRanking({ usage, homeDir = os.homedir(), origin, fetch
 export async function leaveRanking({ homeDir = os.homedir(), origin, fetchImpl } = {}) {
   const source = readSource(homeDir);
   if (!source.token) return false;
-  await call("/api/top/usage", { method: "DELETE", origin, fetchImpl, headers: { authorization: `Bearer ${source.token}` } });
+  try {
+    await call("/api/top/usage", { method: "DELETE", origin, fetchImpl, headers: { authorization: `Bearer ${source.token}` } });
+  } catch (error) {
+    // The site no longer knows this machine: it left already, perhaps with a request whose answer got lost.
+    if (!(error instanceof RankingError) || error.status !== 401) throw error;
+  }
   rmSync(sourceFile(homeDir), { force: true });
   return true;
 }

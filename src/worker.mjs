@@ -102,7 +102,9 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
   /** @param {import("./engine.mjs").Usage} usage @param {Report} report @param {boolean} force */
   async function updateRanking(usage, report, force) {
     try {
-      const next = await rankingState({ usage, report, force, homeDir, fetchImpl });
+      let next = await rankingState({ usage, report, force, homeDir, fetchImpl });
+      // The person left while this was on its way.
+      if (next.state === "joined" && !readSource(homeDir).token) next = { state: "closed" };
       if (JSON.stringify(next) === JSON.stringify(ranking)) return;
       ranking = next;
       post("ranking-updated");
@@ -173,8 +175,14 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
     hasKey: async () => ({ saved: Boolean(await orca.secrets.get(KEY)) }),
     /** @param {{ key: string | null }} input */
     async setKey({ key }) {
-      if (key) await orca.secrets.set(KEY, key);
-      else await orca.secrets.delete(KEY);
+      if (key) {
+        // Orca keeps no secret without a system keyring, and trying again would not change that.
+        const { status } = await orca.host.call("secrets.protection", {});
+        if (status === "unavailable") return { saved: false, keyring: false };
+        await orca.secrets.set(KEY, key);
+      } else {
+        await orca.secrets.delete(KEY);
+      }
       void Promise.resolve(running).catch(() => {}).then(() => refresh()).catch(log);
       return { saved: Boolean(key) };
     },
@@ -188,6 +196,9 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
   orca.commands.register("leave", async () => {
     clearTimeout(joinTimer);
     await leaveRanking({ homeDir, fetchImpl });
+    // The place is gone now; whether there is one to offer needs an answer from Fluence.
+    ranking = { state: "closed" };
+    post("ranking-updated");
     await running?.catch(() => {});
     refresh().catch(log);
   });

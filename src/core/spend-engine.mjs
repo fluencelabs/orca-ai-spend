@@ -617,7 +617,7 @@ export async function resolveFluenceApiKey(options = {}) {
   }
 
   const homeDir = options.homeDir ?? os.homedir();
-  const configPath = options.opencodeConfigPath ?? path.join(homeDir, ".config", "opencode", "opencode.json");
+  const configPath = options.opencodeConfigPath ?? xdgFile(options, "XDG_CONFIG_HOME", ".config", "opencode", "opencode.json");
   const config = readOpenCodeSettings(configPath);
   for (const entry of [config?.providers?.fluence, config?.provider?.fluence]) {
     const url = openCodeBaseUrl(entry);
@@ -626,7 +626,7 @@ export async function resolveFluenceApiKey(options = {}) {
     if (key) return { apiKey: key, source: "opencode" };
   }
 
-  const { auth, providers } = readPiSetup(piAgentDir(homeDir, piEnv(options)), options.baseUrl);
+  const { auth, providers } = readPiSetup(piAgentDir(homeDir, envOf(options)), options.baseUrl);
   if (piBaseUrls(providers.fluence).every((url) => isFluenceUrl(url, options.baseUrl))) {
     const key = normalizeLiteralKey(auth.fluence?.key) ?? normalizeLiteralKey(providers.fluence?.apiKey);
     if (key) return { apiKey: key, source: "pi" };
@@ -658,7 +658,19 @@ const openCodeBaseUrl = (entry) =>
 const piBaseUrls = (entry) => [entry?.baseUrl, ...(Array.isArray(entry?.models) ? entry.models.map((model) => model?.baseUrl) : [])].filter(Boolean);
 
 /** A given home directory stands alone: the settings of the running process describe another one. */
-const piEnv = (options) => options.env ?? (options.homeDir === undefined ? process.env : {});
+const envOf = (options) => options.env ?? (options.homeDir === undefined ? process.env : {});
+
+/**
+ * A file under an XDG folder. A host started outside the person's shell may lack the variable, and the other way round,
+ * so the usual folder is the second choice.
+ * @param {{ homeDir?: string, env?: Record<string, string | undefined> }} options
+ * @param {"XDG_CONFIG_HOME" | "XDG_DATA_HOME"} name @param {string} usual @param {string[]} file
+ */
+function xdgFile(options, name, usual, ...file) {
+  const own = envOf(options)[name];
+  const moved = own && path.isAbsolute(own) ? path.join(own, ...file) : null;
+  return moved && existsSync(moved) ? moved : path.join(options.homeDir ?? os.homedir(), usual, ...file);
+}
 
 /** @param {string} homeDir @param {Record<string, string | undefined>} env */
 function piAgentDir(homeDir, env) {
@@ -777,6 +789,21 @@ function toEpochMs(raw) {
 }
 
 /**
+ * One more try when the connection breaks. Every request here may arrive twice without harm.
+ * @param {typeof fetch} fetchImpl @param {string | URL} url @param {RequestInit} init
+ */
+export async function fetchTwice(fetchImpl, url, init) {
+  try {
+    return await fetchImpl(url, init);
+  } catch (error) {
+    // `fetch` reports a broken connection as a TypeError.
+    if (!(error instanceof TypeError) || init.signal?.aborted) throw error;
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+    return fetchImpl(url, init);
+  }
+}
+
+/**
  * Fetch public Fluence model catalog (`GET /v1/models?output_modalities=all`) with 60s in-memory cache.
  * @param {{
  *   baseUrl?: string,
@@ -798,7 +825,7 @@ export async function fetchModelCatalog(options = {}) {
   if (typeof fetchImpl !== "function") return cached?.models ?? [];
 
   try {
-    const res = await fetchImpl(`${baseUrl}/models?output_modalities=all`, {
+    const res = await fetchTwice(fetchImpl, `${baseUrl}/models?output_modalities=all`, {
       method: "GET",
       headers: { Accept: "application/json" },
     });
@@ -864,9 +891,8 @@ async function querySqliteJson(dbPath, sql, execImpl) {
  * }} [options]
  */
 export async function scanOpenCodeExternalUsage(options = {}) {
-  const homeDir = options.homeDir ?? os.homedir();
-  const dbPath = options.dbPath ?? path.join(homeDir, ".local", "share", "opencode", "opencode.db");
-  const configPath = options.opencodeConfigPath ?? path.join(homeDir, ".config", "opencode", "opencode.json");
+  const dbPath = options.dbPath ?? xdgFile(options, "XDG_DATA_HOME", path.join(".local", "share"), "opencode", "opencode.db");
+  const configPath = options.opencodeConfigPath ?? xdgFile(options, "XDG_CONFIG_HOME", ".config", "opencode", "opencode.json");
   const configMeta = inspectOpenCodeConfig(configPath, options.opencodeConfig, options.baseUrl);
   const sinceMs = Math.max(0, Math.floor(options.sinceMs ?? 0));
 
@@ -941,27 +967,38 @@ export async function scanOpenCodeExternalUsage(options = {}) {
 }
 
 /**
- * Default VS Code / Cursor globalStorage directories for Cline and Roo Code.
+ * The globalStorage folders of VS Code and the editors built on it, where Cline and Roo Code keep their tasks.
  * @param {string} homeDir
  * @param {string} platform
+ * @param {Record<string, string | undefined>} env
+ * @param {string[]} editorDirs more of them: the folder of the editor that asks
  * @returns {Array<{ dir: string, tool: string }>}
  */
-function defaultClineStorageDirs(homeDir, platform) {
-  const roots =
+function defaultClineStorageDirs(homeDir, platform, env, editorDirs) {
+  /** @param {string} name @param {string} usual the variable's folder and the usual one, as `xdgFile` reads them */
+  const folders = (name, usual) => [usual, ...(env[name] && path.isAbsolute(env[name]) ? [env[name]] : [])];
+  const apps =
     platform === "darwin"
-      ? [
-          path.join(homeDir, "Library", "Application Support", "Code", "User", "globalStorage"),
-          path.join(homeDir, "Library", "Application Support", "Cursor", "User", "globalStorage"),
-        ]
+      ? [path.join(homeDir, "Library", "Application Support")]
       : platform === "win32"
-        ? [
-            path.join(homeDir, "AppData", "Roaming", "Code", "User", "globalStorage"),
-            path.join(homeDir, "AppData", "Roaming", "Cursor", "User", "globalStorage"),
-          ]
-        : [
-            path.join(homeDir, ".config", "Code", "User", "globalStorage"),
-            path.join(homeDir, ".config", "Cursor", "User", "globalStorage"),
-          ];
+        ? [env.APPDATA || path.join(homeDir, "AppData", "Roaming")]
+        : folders("XDG_CONFIG_HOME", path.join(homeDir, ".config"));
+  const roots = apps.flatMap((dir) =>
+    ["Code", "Code - Insiders", "Cursor", "VSCodium"].map((app) => path.join(dir, app, "User", "globalStorage")),
+  );
+  if (platform !== "darwin" && platform !== "win32") {
+    // A window opened over SSH, in WSL, in a container or in a browser keeps its extensions' files on this side.
+    roots.push(
+      ...[".vscode-server", ".vscode-server-insiders", ".cursor-server", ".openvscode-server"].map((dir) =>
+        path.join(homeDir, dir, "data", "User", "globalStorage"),
+      ),
+      ...folders("XDG_DATA_HOME", path.join(homeDir, ".local", "share")).map((dir) => path.join(dir, "code-server", "User", "globalStorage")),
+    );
+  }
+  // One folder named twice would count its tasks twice.
+  const once = new Map(
+    [...roots, ...editorDirs].map((dir) => [platform === "win32" ? path.resolve(dir).toLowerCase() : path.resolve(dir), path.normalize(dir)]),
+  );
 
   const extensions = [
     { id: "saoudrizwan.claude-dev", tool: "Cline" },
@@ -969,7 +1006,7 @@ function defaultClineStorageDirs(homeDir, platform) {
   ];
 
   const results = [];
-  for (const root of roots) {
+  for (const root of once.values()) {
     for (const ext of extensions) {
       results.push({ dir: path.join(root, ext.id, "tasks"), tool: ext.tool });
     }
@@ -983,6 +1020,7 @@ function defaultClineStorageDirs(homeDir, platform) {
  *   homeDir?: string,
  *   platform?: string,
  *   clineStorageDirs?: Array<string | { dir: string, tool?: string }>,
+ *   editorStorageDirs?: string[],
  *   catalog?: Array<Record<string, any>>,
  *   sinceMs?: number,
  * }} [options]
@@ -999,7 +1037,7 @@ export function scanClineRooUsage(options = {}, fluenceActivity = []) {
           ? { dir: item, tool: item.toLowerCase().includes("roo") ? "Roo Code" : "Cline" }
           : { dir: item.dir, tool: item.tool || "Cline" },
       )
-    : defaultClineStorageDirs(homeDir, platform);
+    : defaultClineStorageDirs(homeDir, platform, envOf(options), options.editorStorageDirs ?? []);
 
   const entries = [];
 
@@ -1107,7 +1145,7 @@ export async function fetchFluenceData(options) {
   /** @param {string} urlPath */
   const getJson = async (urlPath) => {
     try {
-      const res = await fetchImpl(`${baseUrl}${urlPath}`, { method: "GET", headers });
+      const res = await fetchTwice(fetchImpl, `${baseUrl}${urlPath}`, { method: "GET", headers });
       if (!res.ok) return { ok: false, status: res.status, data: null };
       const data = await res.json();
       return { ok: true, status: res.status, data };
@@ -2023,12 +2061,11 @@ async function scanGeminiCliUsage(homeDir, sinceMs) {
  * }} [options]
  */
 async function scanOpenCodeCombinedUsage(options = {}) {
-  const homeDir = options.homeDir ?? os.homedir();
-  const dbPath = options.dbPath ?? path.join(homeDir, ".local", "share", "opencode", "opencode.db");
+  const dbPath = options.dbPath ?? xdgFile(options, "XDG_DATA_HOME", path.join(".local", "share"), "opencode", "opencode.db");
   if (!dbPath || !existsSync(dbPath)) {
     return { externalEntries: [], subscriptionEntries: [], fluenceActivity: [] };
   }
-  const configPath = options.opencodeConfigPath ?? path.join(homeDir, ".config", "opencode", "opencode.json");
+  const configPath = options.opencodeConfigPath ?? xdgFile(options, "XDG_CONFIG_HOME", ".config", "opencode", "opencode.json");
   const configMeta = inspectOpenCodeConfig(configPath, options.opencodeConfig, options.baseUrl);
   const sinceMs = Math.max(0, Math.floor(options.sinceMs ?? 0));
   const catalog = options.catalog ?? [];
@@ -2582,6 +2619,7 @@ function pickDefaultDayIndex(activityGrid, bound, periodKey) {
  *   opencodeConfigPath?: string,
  *   opencodeConfig?: Record<string, any> | null,
  *   clineStorageDirs?: Array<string | { dir: string, tool?: string }>,
+ *   editorStorageDirs?: string[],
  *   claudeProjectsDir?: string,
  *   claudeCredentialsPath?: string,
  *   codexSessionsDir?: string,
@@ -2645,6 +2683,7 @@ export async function collectUsage(options = {}) {
         opencodeConfigPath: options.opencodeConfigPath,
         opencodeConfig: options.opencodeConfig,
         baseUrl,
+        env: envOf(options),
         homeDir: options.homeDir,
         catalog,
         sinceMs,
@@ -2668,7 +2707,7 @@ export async function collectUsage(options = {}) {
         homeDir: options.homeDir,
         sinceMs,
       }),
-      scanPiUsage({ homeDir: resolvedHomeDir, env: piEnv(options), catalog, sinceMs, baseUrl }),
+      scanPiUsage({ homeDir: resolvedHomeDir, env: envOf(options), catalog, sinceMs, baseUrl }),
     ]);
 
   if (useDiskCache && (claudeScan.dirty || codexScan.dirty || piScan.dirty)) {
@@ -2691,9 +2730,11 @@ export async function collectUsage(options = {}) {
     ...piScan.fluenceActivity,
   ];
   const clineEntries = scanClineRooUsage({
+    env: envOf(options),
     homeDir: options.homeDir,
     platform: options.platform,
     clineStorageDirs: options.clineStorageDirs,
+    editorStorageDirs: options.editorStorageDirs,
     catalog,
     sinceMs,
   }, fluenceActivity);
@@ -3120,9 +3161,8 @@ export async function buildThreadReceipt(options) {
   }
 
   // 2. Try exact OpenCode session match in opencode.db first (gives exact per-turn tokens, cache, and model).
-  const homeDir = options.homeDir ?? os.homedir();
-  const dbPath = options.opencodeDbPath ?? path.join(homeDir, ".local", "share", "opencode", "opencode.db");
-  const configPath = options.opencodeConfigPath ?? path.join(homeDir, ".config", "opencode", "opencode.json");
+  const dbPath = options.opencodeDbPath ?? xdgFile(options, "XDG_DATA_HOME", path.join(".local", "share"), "opencode", "opencode.db");
+  const configPath = options.opencodeConfigPath ?? xdgFile(options, "XDG_CONFIG_HOME", ".config", "opencode", "opencode.json");
   const sessionLookupId = providerThreadId || threadId;
 
   if (sessionLookupId && existsSync(dbPath)) {

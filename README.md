@@ -14,7 +14,7 @@ All time, 30 days, 7 days and today, with a year of daily activity by model fami
 orca plugin install fluencelabs/orca-ai-spend
 ```
 
-It lists what the plugin can access and prints the `--approve` command that installs it. Or use Settings → Plugins in Orca.
+On Linux the command is `orca-ide`. It lists what the plugin can access and prints the `--approve` command that installs it. Or use Settings → Plugins in Orca.
 
 ## What leaves your computer
 

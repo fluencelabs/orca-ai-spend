@@ -14106,7 +14106,7 @@ input:focus-visible {
     }
     if (key === "roo-code") {
       return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { xmlns: "http://www.w3.org/2000/svg", width: size, height: size, "aria-hidden": "true", viewBox: "0 0 64 64", fill: "none", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("rect", { width: "15", height: "15", "aria-hidden": "true", rx: "14", fill: "#18181b" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("rect", { width: "64", height: "64", rx: "14", fill: "#18181b" }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M18 46V18h14.5c6.6 0 11.5 4.2 11.5 10.2 0 4.5-2.6 8.1-6.9 9.5L45.5 46h-8.2l-7.4-7.4H25V46h-7Zm7-13.5h7c3.1 0 5-1.7 5-4.3s-1.9-4.2-5-4.2h-7v8.5Z", fill: "#f4f4f5" }),
         /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "44", cy: "20", r: "4", fill: "#7c3aed" })
       ] });
@@ -14781,9 +14781,8 @@ input:focus-visible {
         writeCachedReport(next);
         setReport(next);
         setError(null);
-      }).catch((cause) => {
-        if (!active) return;
-        setError(cause instanceof Error ? cause.message : "Failed to load usage report");
+      }).catch(() => {
+        if (active) setError("Could not read usage");
       });
       return () => {
         active = false;
@@ -15398,11 +15397,13 @@ input:focus-visible {
     const [open, setOpen] = (0, import_react3.useState)(false);
     const [key, setKey] = (0, import_react3.useState)("");
     const [failed, setFailed] = (0, import_react3.useState)(false);
+    const [keyring, setKeyring] = (0, import_react3.useState)(true);
     (0, import_react3.useEffect)(() => {
       request("hasKey").then((answer) => setSaved(answer.saved), () => setSaved(false));
     }, []);
     if (saved === null) return null;
     const store = (next) => request("setKey", { key: next }).then((answer) => {
+      setKeyring(answer.keyring !== false);
       setSaved(answer.saved);
       setOpen(false);
       setKey("");
@@ -15412,6 +15413,7 @@ input:focus-visible {
       event.preventDefault();
       if (key.trim()) void store(key.trim());
     };
+    if (!keyring) return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "key-row", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "Fluence API key: no system keyring" }) });
     if (!open) {
       return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "key-row", children: [
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "Fluence API key" }),

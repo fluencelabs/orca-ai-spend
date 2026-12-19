@@ -272,9 +272,8 @@ function useSpendReportData() {
         setReport(next);
         setError(null);
       })
-      .catch((cause) => {
-        if (!active) return;
-        setError(cause instanceof Error ? cause.message : "Failed to load usage report");
+      .catch(() => {
+        if (active) setError("Could not read usage");
       });
     return () => {
       active = false;

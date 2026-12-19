@@ -10,12 +10,14 @@ function KeyRow() {
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState("");
   const [failed, setFailed] = useState(false);
+  const [keyring, setKeyring] = useState(true);
   useEffect(() => {
     request<{ saved: boolean }>("hasKey").then((answer) => setSaved(answer.saved), () => setSaved(false));
   }, []);
   if (saved === null) return null;
 
-  const store = (next: string | null) => request<{ saved: boolean }>("setKey", { key: next }).then((answer) => {
+  const store = (next: string | null) => request<{ saved: boolean; keyring?: false }>("setKey", { key: next }).then((answer) => {
+    setKeyring(answer.keyring !== false);
     setSaved(answer.saved);
     setOpen(false);
     setKey("");
@@ -26,6 +28,7 @@ function KeyRow() {
     if (key.trim()) void store(key.trim());
   };
 
+  if (!keyring) return <div className="key-row"><span>Fluence API key: no system keyring</span></div>;
   if (!open) {
     return (
       <div className="key-row">
