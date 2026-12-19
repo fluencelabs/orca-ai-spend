@@ -1,0 +1,73 @@
+/* Orca's colours under the names the widget reads. */
+:root {
+  --background: var(--orca-background);
+  --foreground: var(--orca-foreground);
+  --card: var(--orca-card);
+  --card-foreground: var(--orca-card-foreground);
+  --muted-foreground: var(--orca-muted-foreground);
+  --subtle-foreground: color-mix(in oklab, var(--orca-muted-foreground) 80%, var(--orca-background));
+  --surface-recessed: var(--orca-muted);
+  --accent: var(--orca-accent);
+  --border: var(--orca-border);
+  --ring: var(--orca-ring);
+  --success: #4fb373;
+  --warning: #e37c45;
+  --radius: 8px;
+  --radius-md: 6px;
+  --shadow-2xs: 0 1px 2px rgb(0 0 0 / 0.08);
+  --text-sm: 13px;
+  --text-xs: 12px;
+  --font-mono: var(--orca-font-mono);
+}
+:root.light { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--orca-font-sans);
+}
+button, input { font: inherit; }
+
+/* The sidebar is the card here: no frame inside it. */
+.fl-page-scroll { height: auto; padding: 0; }
+.fl-page-inner { max-width: none; }
+.fl-w-card { padding: 12px; border: 0; background: transparent; }
+
+.fl-inline-link { color: var(--foreground); }
+
+a[role="link"] { cursor: pointer; }
+
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+.key-row span, .key-row input { flex: 1; min-width: 0; }
+.key-row input {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--orca-input);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+}
+.key-row button, .open-page {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-recessed);
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.key-row button:hover, .open-page:hover { background: var(--accent); }
+.open-page { margin: 0 12px 12px; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "ai-spend",
+  "name": "AI Spend",
+  "version": "0.1.0",
+  "description": "What your AI calls would cost on Fluence, every coding tool and subscription in one card, and your place in the Top 100 AI builders.",
+  "author": { "name": "Fluence", "url": "https://fluence.ai" },
+  "repository": "https://github.com/fluencelabs/orca-ai-spend",
+  "homepage": "https://inference.fluence.cloud",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "engines": { "orca": ">=1.4.248" },
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "contributes": {
+    "panels": [
+      { "id": "spend", "title": "AI Spend", "icon": "activity", "entry": "dist/panel.html" }
+    ],
+    "commands": [
+      { "id": "open", "title": "AI Spend: Open" },
+      { "id": "refresh", "title": "AI Spend: Refresh" },
+      { "id": "leave", "title": "AI Spend: Leave the Top 100" }
+    ],
+    "statusBarItems": [
+      { "id": "today", "text": "AI Spend", "icon": "activity", "tooltip": "AI Spend", "command": "open" }
+    ]
+  },
+  "capabilities": [{ "kind": "secrets:own" }],
+  "cover": { "path": "images/cover.png", "alt": "The AI Spend card beside the words: See what your AI calls would cost on Fluence" },
+  "screenshots": [
+    { "path": "images/dark.png", "alt": "AI Spend in Orca's right sidebar, dark theme", "theme": "dark" },
+    { "path": "images/light.png", "alt": "AI Spend in Orca's right sidebar, light theme", "theme": "light" }
+  ]
+}

@@ -1,0 +1,71 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import { openUrl, request, whenBlocked } from "./orca-sdk";
+import Widget from "./widget.mjs";
+import "./panel.css";
+
+/** The optional Fluence API key, kept in Orca's secrets. The worker never sends it back here. */
+function KeyRow() {
+  const [saved, setSaved] = useState<boolean | null>(null);
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    request<{ saved: boolean }>("hasKey").then((answer) => setSaved(answer.saved), () => setSaved(false));
+  }, []);
+  if (saved === null) return null;
+
+  const store = (next: string | null) => request<{ saved: boolean }>("setKey", { key: next }).then((answer) => {
+    setSaved(answer.saved);
+    setOpen(false);
+    setKey("");
+    setFailed(false);
+  }, () => setFailed(true));
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (key.trim()) void store(key.trim());
+  };
+
+  if (!open) {
+    return (
+      <div className="key-row">
+        <span>Fluence API key</span>
+        <button type="button" onClick={() => (saved ? void store(null) : setOpen(true))}>{failed ? "Try again" : saved ? "Remove" : "Add"}</button>
+      </div>
+    );
+  }
+  return (
+    <form className="key-row" onSubmit={submit}>
+      <input type="password" autoFocus autoComplete="off" spellCheck={false} aria-label="Fluence API key" placeholder="Fluence API key" value={key} onChange={(event) => setKey(event.target.value)} />
+      <button type="submit">{failed ? "Try again" : "Save"}</button>
+      <button type="button" onClick={() => setOpen(false)}>Cancel</button>
+    </form>
+  );
+}
+
+/** A page that did not open: one more click, or its address to copy where Orca runs in a browser. */
+function UnopenedPage({ url, onOpen }: { url: string; onOpen: () => void }) {
+  if (!window.orca.shell) {
+    return <div className="key-row"><input readOnly aria-label="Address" value={url} onFocus={(event) => event.target.select()} /></div>;
+  }
+  return <button type="button" className="open-page" onClick={onOpen}>Open {new URL(url).hostname}</button>;
+}
+
+function Panel() {
+  const [blocked, setBlocked] = useState<string | null>(null);
+  useEffect(() => whenBlocked(setBlocked), []);
+  return (
+    <>
+      <Widget />
+      {blocked ? (
+        <UnopenedPage url={blocked} onOpen={() => {
+          openUrl(blocked);
+          setBlocked(null);
+        }} />
+      ) : null}
+      <KeyRow />
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<Panel />);
