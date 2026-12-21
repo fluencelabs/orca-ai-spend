@@ -160,10 +160,21 @@ export const spendReportSchema = z.object({
   keyRefused: z.boolean().optional(),
 });
 
+export const threadReceiptRatesSchema = z.object({
+  inputUsdPerM: z.number(),
+  outputUsdPerM: z.number(),
+  cacheReadUsdPerM: z.number(),
+  inputLabel: z.string(),
+  outputLabel: z.string(),
+  cacheReadLabel: z.string(),
+});
+
 export const threadReceiptSchema = z.object({
   hasData: z.boolean(),
   threadId: z.string(),
   isFluence: z.boolean(),
+  providerId: z.string(),
+  providerLabel: z.string(),
   paidUsd: z.number(),
   retailUsd: z.number(),
   savedUsd: z.number(),
@@ -178,17 +189,33 @@ export const threadReceiptSchema = z.object({
   pctLabel: z.string(),
   canSavePctLabel: z.string(),
   model: z.string(),
+  modelVendor: z.string(),
   tokens: z.number(),
   tokensLabel: z.string(),
   inputTokens: z.number(),
   inputTokensLabel: z.string(),
+  uncachedInputTokens: z.number(),
+  uncachedInputTokensLabel: z.string(),
   outputTokens: z.number(),
   outputTokensLabel: z.string(),
   cachedTokens: z.number(),
   cachedTokensLabel: z.string(),
   cachedPct: z.number(),
   cachedLabel: z.string(),
+  rates: threadReceiptRatesSchema.nullable(),
 });
+
+export const widgetPlacementsSchema = z.object({
+  threadHeader: z.boolean(),
+  threadInfo: z.boolean(),
+  homepage: z.boolean(),
+});
+
+export const DEFAULT_WIDGET_PLACEMENTS = {
+  threadHeader: true,
+  threadInfo: false,
+  homepage: true,
+} as const;
 
 /** The member's place among the AI builders, the place they would take, or nothing while the ranking is closed. */
 export const rankingSchema = z.discriminatedUnion("state", [
@@ -232,12 +259,23 @@ export const rpcContract = defineRpcContract({
     output: threadReceiptSchema,
     tags: ({ threadId }) => [`thread-receipt:${threadId}`],
   },
+  getWidgetPlacements: {
+    input: z.null(),
+    output: widgetPlacementsSchema,
+    tags: () => ["widget-placements"],
+  },
+  setWidgetPlacements: {
+    input: widgetPlacementsSchema.partial().strict(),
+    output: widgetPlacementsSchema,
+  },
 });
 
 export type SpendReportDto = z.infer<typeof spendReportSchema>;
 export type PeriodReportDto = z.infer<typeof periodReportSchema>;
 export type PeriodKeyDto = z.infer<typeof periodKeySchema>;
 export type ThreadReceiptDto = z.infer<typeof threadReceiptSchema>;
+export type ThreadReceiptRatesDto = z.infer<typeof threadReceiptRatesSchema>;
+export type WidgetPlacementsDto = z.infer<typeof widgetPlacementsSchema>;
 export type MeteredApiRowDto = z.infer<typeof meteredApiRowSchema>;
 export type SubscriptionRowDto = z.infer<typeof subscriptionRowSchema>;
 export type RankingDto = z.infer<typeof rankingSchema>;

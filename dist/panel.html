@@ -21,6 +21,9 @@
   --c-control-shadow: 0 1px 2px rgb(16 35 70 / 0.05);
   --c-mark-bg: #0b1324;
   --c-mark-fg: #ffffff;
+  --fl-gpt: #181818;
+  --fl-gemini: #007ced;
+  --fl-grok: #00875a;
   --c-body-weight: 500;
   width: 100%;
   color: var(--c-fg);
@@ -51,6 +54,9 @@
   --c-control-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   --c-mark-bg: #ffffff;
   --c-mark-fg: #010616;
+  --fl-gpt: #dedede;
+  --fl-gemini: #56b9ff;
+  --fl-grok: #44d9a0;
   --c-body-weight: 400;
 }
 @media (prefers-color-scheme: dark) {
@@ -699,7 +705,16 @@
 .fl-inline-link:hover {
   text-decoration: underline;
 }
+#plugin-homepage\:ai-spend\:agent-api-spend:has([data-fl-hidden=true]) {
+  display: none;
+}
 .fl-bb-header-slot {
+  --c-fg: var(--foreground, #0b1324);
+  --c-muted: var(--muted-foreground, #536076);
+  --c-line-strong: var(--border, #cdd5e0);
+  --c-accent: var(--brand, var(--ring, #1949cc));
+  --c-mark-bg: var(--foreground, #0b1324);
+  --c-mark-fg: var(--background, #ffffff);
   width: auto;
   display: inline-flex;
   align-items: center;
@@ -709,31 +724,32 @@
 .fl-bb-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5.5px;
   height: 28px;
   padding: 0 8.5px;
   border-radius: 6px;
   background: transparent;
-  border: 1px solid color-mix(in srgb, var(--c-line-strong) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c-line-strong) 80%, transparent);
   color: var(--c-fg);
   font-size: 11.5px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
 .fl-bb-pill:hover,
 .fl-bb-pill[aria-expanded=true] {
-  background: var(--c-soft);
-  border-color: color-mix(in srgb, var(--c-accent) 36%, var(--c-line-strong));
+  background: color-mix(in oklab, var(--c-accent) 9%, var(--card, transparent));
+  border-color: color-mix(in oklab, var(--c-accent) 40%, var(--c-line-strong));
 }
 .fl-bb-pill-paid {
   color: var(--c-fg);
   font-weight: 600;
 }
 .fl-bb-pill-dot {
-  color: var(--c-line-strong);
+  color: var(--subtle-foreground, var(--c-line-strong));
 }
 .fl-bb-pill-tok {
   color: var(--c-muted);
@@ -742,9 +758,11 @@
 .fl-bb-caret {
   color: var(--c-muted);
   margin-left: 1px;
+  flex: none;
   transition: transform 140ms ease;
 }
-.fl-bb-pill[aria-expanded=true] .fl-bb-caret {
+.fl-bb-pill[aria-expanded=true] .fl-bb-caret,
+.fl-fold-bar[aria-expanded=true] .fl-bb-caret {
   transform: rotate(180deg);
 }
 .fl-bb-floating-pop {
@@ -753,7 +771,17 @@
   app-region: no-drag;
 }
 .fl-bb-pop {
-  width: 256px;
+  --c-surface: var(--popover, var(--card, #ffffff));
+  --c-bg2: var(--surface-recessed, #f0f3f7);
+  --c-fg: var(--popover-foreground, var(--foreground, #0b1324));
+  --c-muted: var(--muted-foreground, #536076);
+  --c-subtle: var(--subtle-foreground, #78849a);
+  --c-line: var(--border, #e2e7ee);
+  --c-line-strong: var(--border, #cdd5e0);
+  --c-mark-bg: var(--foreground, #0b1324);
+  --c-mark-fg: var(--background, #ffffff);
+  --c-warning: color-mix(in oklab, var(--warning, #c2571a) 50%, var(--foreground, #0b1324));
+  width: 264px;
   max-width: 100%;
   background: var(--c-surface);
   color: var(--c-fg);
@@ -763,99 +791,252 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
-  box-shadow: var(--c-pop-shadow);
   box-sizing: border-box;
 }
-.fl-bb-pop-head {
+.fl-bb-pop.is-floating {
+  max-width: calc(100vw - 16px);
+  box-shadow: var(--shadow-md, var(--c-pop-shadow));
+}
+.fl-bb-pop.is-collapsible {
+  width: 100%;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  box-shadow: none;
+}
+.fl-fold-bar {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding: 9px 13px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
 }
-.fl-bb-pop-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--c-fg);
-  white-space: nowrap;
+.fl-fold-bar:hover {
+  background: var(--accent, var(--c-bg2));
 }
-.fl-bb-pop-summary {
+.fl-fold-bar-left {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
+  gap: 6px;
+  min-width: 0;
+}
+.fl-fold-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--c-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  flex: none;
+}
+.fl-fold-body {
+  padding: 9px 13px 11px;
+  border-top: 1px solid var(--c-line);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.fl-kv-top {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fl-kv-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.fl-kv-k {
+  color: var(--c-muted);
+  white-space: nowrap;
+  flex: none;
+}
+.fl-kv-v {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5.5px;
+  color: var(--c-fg);
+  font-weight: 500;
+  text-align: right;
+  min-width: 0;
+}
+.fl-kv-v > span {
+  overflow-wrap: anywhere;
+}
+.fl-ledger {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(52px, 0.8fr) minmax(62px, 0.95fr);
+  column-gap: 8px;
+  row-gap: 5px;
+  padding-top: 9px;
+  border-top: 1px solid var(--c-line);
+  align-items: baseline;
+  font-size: 11.5px;
+}
+.fl-l-head {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--c-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.fl-l-unit {
+  font-size: 10px;
+  color: var(--c-subtle);
+}
+.fl-l-k {
+  font-size: 11.5px;
   color: var(--c-muted);
   white-space: nowrap;
 }
-.fl-bb-pop-summary strong {
+.fl-l-pct {
+  font-size: 10.5px;
+  color: var(--c-subtle);
+}
+.fl-l-tok {
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--c-fg);
+  text-align: right;
+  white-space: nowrap;
+}
+.fl-l-rate {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--c-fg) 84%, var(--c-muted));
+  text-align: right;
+  white-space: nowrap;
+}
+.fl-bb-cansave-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--c-line);
+  font-size: 11.5px;
+}
+.fl-bb-v-cansave {
+  color: var(--c-warning);
   font-weight: 600;
 }
-.fl-bb-tok-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 7px 9px;
-  border-radius: 8px;
-  background: var(--c-bg2);
-  border: 1px solid var(--c-line);
+.fl-widgets-wrap {
+  --c-surface: var(--card, #ffffff);
+  --c-bg2: var(--surface-recessed, #f0f3f7);
+  --c-fg: var(--card-foreground, var(--foreground, #0b1324));
+  --c-muted: var(--muted-foreground, #536076);
+  --c-line: var(--border, #e2e7ee);
+  --c-line-strong: var(--border, #cdd5e0);
+  --c-accent: var(--brand, var(--ring, #1949cc));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
 }
-.fl-bb-tok-cell {
+.fl-widgets-card {
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  background: var(--c-surface);
+  color: var(--c-fg);
+  overflow: hidden;
+}
+.fl-place-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.fl-place-row + .fl-place-row {
+  border-top: 1px solid var(--c-line);
+}
+.fl-place-row:hover {
+  background: var(--accent, var(--c-bg2));
+}
+.fl-place-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.fl-mini-win {
+  width: 46px;
+  height: 30px;
+  border-radius: 5px;
+  border: 1px solid var(--c-line-strong);
+  background: var(--c-bg2);
+  flex: none;
+  overflow: hidden;
+}
+.fl-place-text {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
 }
-.fl-bb-tok-k {
-  font-size: 10.5px;
-  color: var(--c-muted);
-  line-height: 1.25;
-}
-.fl-bb-tok-v {
-  font-size: 12px;
-  font-weight: 600;
+.fl-place-name {
+  font-size: 13px;
+  font-weight: 500;
   color: var(--c-fg);
-  line-height: 1.3;
-  white-space: nowrap;
 }
-.fl-bb-pop-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--c-line);
-}
-.fl-bb-kv {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+.fl-place-sub {
   font-size: 11.5px;
-}
-.fl-bb-k {
   color: var(--c-muted);
-  white-space: nowrap;
 }
-.fl-bb-v {
+.fl-switch {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  border: 0;
+  padding: 2px;
+  background: var(--c-line-strong);
   display: inline-flex;
   align-items: center;
+  cursor: pointer;
+  transition: background 140ms ease;
+  flex: none;
+}
+.fl-switch[aria-checked=true] {
+  background: var(--c-accent);
+}
+.fl-switch-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--primary-foreground, var(--c-surface));
+  box-shadow: var(--shadow-2xs, var(--c-control-shadow));
+  transition: transform 140ms ease;
+}
+.fl-switch[aria-checked=true] .fl-switch-thumb {
+  transform: translateX(16px);
+}
+.fl-widgets-foot {
+  display: flex;
   justify-content: flex-end;
-  gap: 5px;
-  color: var(--c-fg);
-  font-size: 11.5px;
+}
+.fl-open-panel-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--c-accent);
+  font-size: 12px;
   font-weight: 500;
-  text-align: right;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  cursor: pointer;
 }
-.fl-bb-v-save {
-  color: var(--c-positive);
-  font-weight: 600;
-}
-.fl-bb-v-cansave {
-  color: var(--c-warning);
-  font-weight: 600;
+.fl-open-panel-btn:hover {
+  text-decoration: underline;
 }
 @container spend (max-width: 620px) {
   .fl-tables-wrap {
@@ -14037,10 +14218,15 @@ input:focus-visible {
   var TOOL_LABELS = {
     fluence: "Fluence",
     claude: "Claude Code",
+    anthropic: "Anthropic",
+    "anthropic-api": "Anthropic",
     codex: "Codex",
     openai: "OpenAI",
+    "openai-native": "OpenAI",
     antigravity: "Antigravity",
     gemini: "Gemini CLI",
+    google: "Google",
+    gemma: "Google",
     grok: "Grok",
     xai: "xAI",
     opencode: "OpenCode",
@@ -14050,17 +14236,41 @@ input:focus-visible {
     pi: "Pi",
     justprosh: "JustProsh",
     openrouter: "OpenRouter",
-    deepseek: "DeepSeek API"
+    deepseek: "DeepSeek",
+    qwen: "Qwen",
+    moonshot: "Moonshot AI",
+    kimi: "Moonshot AI",
+    zai: "Z.ai",
+    zhipu: "Z.ai",
+    glm: "Z.ai",
+    minimax: "MiniMax",
+    mistral: "Mistral",
+    meta: "Meta",
+    llama: "Meta",
+    xiaomi: "Xiaomi",
+    mimo: "Xiaomi",
+    cohere: "Cohere",
+    perplexity: "Perplexity",
+    nvidia: "NVIDIA",
+    microsoft: "Microsoft",
+    amazon: "Amazon",
+    bytedance: "ByteDance Seed",
+    stepfun: "StepFun",
+    baidu: "Baidu",
+    together: "Together",
+    fireworks: "Fireworks",
+    groq: "Groq",
+    cerebras: "Cerebras"
   };
   function ToolLogoSvg({ id, size = 15, colors = THEME }) {
     const key = id.toLowerCase();
     if (key === "fluence") {
       return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(FluenceMark, { size, colors });
     }
-    if (key === "claude") {
+    if (key === "claude" || key === "anthropic" || key === "anthropic-api") {
       return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 149 149", fill: "#D97757", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M29.05 98.54L58.19 82.19L58.68 80.77L58.19 79.98H56.77L51.9 79.68L35.25 79.23L20.81 78.63L6.82 77.88L3.3 77.13L0 72.78L0.340004 70.61L3.3 68.62L7.54 68.99L16.91 69.63L30.97 70.6L41.17 71.2L56.28 72.77H58.68L59.02 71.8L58.2 71.2L57.56 70.6L43.01 60.74L27.26 50.32L19.01 44.32L14.55 41.28L12.3 38.43L11.33 32.21L15.38 27.75L20.82 28.12L22.21 28.49L27.72 32.73L39.49 41.84L54.86 53.16L57.11 55.03L58.01 54.39L58.12 53.94L57.11 52.25L48.75 37.14L39.83 21.77L35.86 15.4L34.81 11.58C34.44 10.01 34.17 8.69 34.17 7.08L38.78 0.820007L41.33 0L47.48 0.820007L50.07 3.07001L53.89 11.81L60.08 25.57L69.68 44.28L72.49 49.83L73.99 54.97L74.55 56.54H75.52V55.64L76.31 45.1L77.77 32.16L79.19 15.51L79.68 10.82L82 5.2L86.61 2.16L90.21 3.88L93.17 8.12L92.76 10.86L91 22.3L87.55 40.22L85.3 52.22H86.61L88.11 50.72L94.18 42.66L104.38 29.91L108.88 24.85L114.13 19.26L117.5 16.6H123.87L128.56 23.57L126.46 30.77L119.9 39.09L114.46 46.14L106.66 56.64L101.79 65.04L102.24 65.71L103.4 65.6L121.02 61.85L130.54 60.13L141.9 58.18L147.04 60.58L147.6 63.02L145.58 68.01L133.43 71.01L119.18 73.86L97.96 78.88L97.7 79.07L98 79.44L107.56 80.34L111.65 80.56H121.66L140.3 81.95L145.17 85.17L148.09 89.11L147.6 92.11L140.1 95.93L129.98 93.53L106.36 87.91L98.26 85.89H97.14V86.56L103.89 93.16L116.26 104.33L131.75 118.73L132.54 122.29L130.55 125.1L128.45 124.8L114.84 114.56L109.59 109.95L97.7 99.94H96.91V100.99L99.65 105L114.12 126.75L114.87 133.42L113.82 135.59L110.07 136.9L105.95 136.15L97.48 124.26L88.74 110.87L81.69 98.87L80.83 99.36L76.67 144.17L74.72 146.46L70.22 148.18L66.47 145.33L64.48 140.72L66.47 131.61L68.87 119.72L70.82 110.27L72.58 98.53L73.63 94.63L73.56 94.37L72.7 94.48L63.85 106.63L50.39 124.82L39.74 136.22L37.19 137.23L32.77 134.94L33.18 130.85L35.65 127.21L50.39 108.46L59.28 96.84L65.02 90.13L64.98 89.16H64.64L25.49 114.58L18.52 115.48L15.52 112.67L15.89 108.06L17.31 106.56L29.08 98.46L29.04 98.5L29.05 98.54Z" }) });
     }
-    if (key === "codex" || key === "openai") {
+    if (key === "codex" || key === "openai" || key === "openai-native" || key === "gpt") {
       return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
         "svg",
         {
@@ -14077,7 +14287,7 @@ input:focus-visible {
     if (key === "grok" || key === "xai") {
       return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: colors.grok, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M6.469 8.776L16.512 23h-4.464L2.005 8.776H6.47zm-.004 7.9l2.233 3.164L6.467 23H2l4.465-6.324zM22 2.582V23h-3.659V7.764L22 2.582zM22 1l-9.952 14.095-2.233-3.163L17.533 1H22z" }) });
     }
-    if (key === "gemini") {
+    if (key === "gemini" || key === "google" || key === "gemma") {
       return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: colors.gemini, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" }) });
     }
     if (key === "antigravity") {
@@ -14175,6 +14385,104 @@ input:focus-visible {
           fill: "#4D6BFE"
         }
       ) });
+    }
+    if (key === "qwen" || key === "alibaba" || key === "dashscope") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "#6336E7", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12.604 1.34c.393.69.784 1.382 1.174 2.075a.18.18 0 00.157.091h5.552c.174 0 .322.11.446.327l1.454 2.57c.19.337.24.478.024.837-.26.43-.513.864-.76 1.3l-.367.658c-.106.196-.223.28-.04.512l2.652 4.637c.172.301.111.494-.043.77-.437.785-.882 1.564-1.335 2.34-.159.272-.352.375-.68.37-.777-.016-1.552-.01-2.327.016a.099.099 0 00-.081.05 575.097 575.097 0 01-2.705 4.74c-.169.293-.38.363-.725.364-.997.003-2.002.004-3.017.002a.537.537 0 01-.465-.271l-1.335-2.323a.09.09 0 00-.083-.049H4.982c-.285.03-.553-.001-.805-.092l-1.603-2.77a.543.543 0 01-.002-.54l1.207-2.12a.198.198 0 000-.197 550.951 550.951 0 01-1.875-3.272l-.79-1.395c-.16-.31-.173-.496.095-.965.465-.813.927-1.625 1.387-2.436.132-.234.304-.334.584-.335a338.3 338.3 0 012.589-.001.124.124 0 00.107-.063l2.806-4.895a.488.488 0 01.422-.246c.524-.001 1.053 0 1.583-.006L11.704 1c.341-.003.724.032.9.34zm-3.432.403a.06.06 0 00-.052.03L6.254 6.788a.157.157 0 01-.135.078H3.253c-.056 0-.07.025-.041.074l5.81 10.156c.025.042.013.062-.034.063l-2.795.015a.218.218 0 00-.2.116l-1.32 2.31c-.044.078-.021.118.068.118l5.716.008c.046 0 .08.02.104.061l1.403 2.454c.046.081.092.082.139 0l5.006-8.76.783-1.382a.055.055 0 01.096 0l1.424 2.53a.122.122 0 00.107.062l2.763-.02a.04.04 0 00.035-.02.041.041 0 000-.04l-2.9-5.086a.108.108 0 010-.113l.293-.507 1.12-1.977c.024-.041.012-.062-.035-.062H9.2c-.059 0-.073-.026-.043-.077l1.434-2.505a.107.107 0 000-.114L9.225 1.774a.06.06 0 00-.053-.031zm6.29 8.02c.046 0 .058.02.034.06l-.832 1.465-2.613 4.585a.056.056 0 01-.05.029.058.058 0 01-.05-.029L8.498 9.841c-.02-.034-.01-.052.028-.054l.216-.012 6.722-.012z" }) });
+    }
+    if (key === "moonshot" || key === "kimi") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: colors.text, fillRule: "evenodd", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M1.052 16.916l9.539 2.552a21.007 21.007 0 00.06 2.033l5.956 1.593A11.997 11.997 0 011.052 16.916zm-1.02-5.794l11.353 3.037a20.468 20.468 0 00-.469 2.011l10.817 2.894a12.076 12.076 0 01-1.845 2.005L.657 15.923A12.12 12.12 0 01.032 11.122zm1.593-5.15l11.948 3.196c-.368.605-.705 1.231-1.01 1.875l11.295 3.022c-.142.82-.368 1.612-.668 2.365l-11.55-3.09L.124 10.26a11.896 11.896 0 011.501-4.288zm4.442-4.4L17.352 4.59a20.77 20.77 0 00-1.688 1.721l7.823 2.093c.267.852.442 1.744.513 2.665L2.106 5.213a12.084 12.084 0 013.961-3.641zM12.017 0a11.98 11.98 0 018.88 3.94L7.222.994A11.95 11.95 0 0112.017 0z" }) });
+    }
+    if (key === "zai" || key === "zhipu" || key === "glm") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: colors.text, fillRule: "evenodd", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12.105 2L9.927 4.953H.653L2.83 2h9.276zM23.254 19.048L21.078 22h-9.242l2.174-2.952h9.244zM24 2L9.264 22H0L14.736 2H24z" }) });
+    }
+    if (key === "minimax") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "#E2167E", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M16.278 2c1.156 0 2.093.927 2.093 2.07v12.501a.74.74 0 00.744.709.74.74 0 00.743-.709V9.099a2.06 2.06 0 012.071-2.049A2.06 2.06 0 0124 9.1v6.561a.649.649 0 01-.652.645.649.649 0 01-.653-.645V9.1a.762.762 0 00-.766-.758.762.762 0 00-.766.758v7.472a2.037 2.037 0 01-2.048 2.026 2.037 2.037 0 01-2.048-2.026v-12.5a.785.785 0 00-.788-.753.785.785 0 00-.789.752l-.001 15.904A2.037 2.037 0 0113.441 22a2.037 2.037 0 01-2.048-2.026V18.04c0-.356.292-.645.652-.645.36 0 .652.289.652.645v1.934c0 .263.142.506.372.638.23.131.514.131.744 0a.734.734 0 00.372-.638V4.07c0-1.143.937-2.07 2.093-2.07zm-5.674 0c1.156 0 2.093.927 2.093 2.07v11.523a.648.648 0 01-.652.645.648.648 0 01-.652-.645V4.07a.785.785 0 00-.789-.78.785.785 0 00-.789.78v14.013a2.06 2.06 0 01-2.07 2.048 2.06 2.06 0 01-2.071-2.048V9.1a.762.762 0 00-.766-.758.762.762 0 00-.766.758v3.8a2.06 2.06 0 01-2.071 2.049A2.06 2.06 0 010 12.9v-1.378c0-.357.292-.646.652-.646.36 0 .653.29.653.646V12.9c0 .418.343.757.766.757s.766-.339.766-.757V9.099a2.06 2.06 0 012.07-2.048 2.06 2.06 0 012.071 2.048v8.984c0 .419.343.758.767.758.423 0 .766-.339.766-.758V4.07c0-1.143.937-2.07 2.093-2.07z" }) });
+    }
+    if (key === "mistral") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M3.428 3.4h3.429v3.428H3.428V3.4zm13.714 0h3.43v3.428h-3.43V3.4z", fill: "#FFD700" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M3.428 6.828h6.857v3.429H3.429V6.828zm10.286 0h6.857v3.429h-6.857V6.828z", fill: "#FFAF00" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M3.428 10.258h17.144v3.428H3.428v-3.428z", fill: "#FF8205" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M3.428 13.686h3.429v3.428H3.428v-3.428zm6.858 0h3.429v3.428h-3.429v-3.428zm6.856 0h3.43v3.428h-3.43v-3.428z", fill: "#FA500F" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M0 17.114h10.286v3.429H0v-3.429zm13.714 0H24v3.429H13.714v-3.429z", fill: "#E10500" })
+      ] });
+    }
+    if (key === "meta" || key === "llama") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "#0082FB", strokeWidth: "2.35", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12 12c-2.2-3.6-4.1-5.5-6.2-5.5C3.5 6.5 2 8.9 2 12.2c0 3 1.4 5.3 3.4 5.3 1.9 0 3.6-1.8 6.6-5.5Zm0 0c2.2-3.6 4.1-5.5 6.2-5.5 2.3 0 3.8 2.4 3.8 5.7 0 3-1.4 5.3-3.4 5.3-1.9 0-3.6-1.8-6.6-5.5Z" }) });
+    }
+    if (key === "xiaomi" || key === "mimo") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("rect", { x: "2", y: "2", width: "20", height: "20", rx: "6", fill: "#FF6900" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "#ffffff", d: "M6 8.5h5.75A2.75 2.75 0 0 1 14.5 11.25V16h-2v-4.5a.9.9 0 0 0-.9-.9H8v5.4H6V8.5Zm3.5 2.9h2V16h-2v-4.6ZM16.25 8.5h2V16h-2V8.5Z" })
+      ] });
+    }
+    if (key === "cohere") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "#39594D", d: "M3.5 9.5A4.5 4.5 0 0 1 8 5h7.5A4.5 4.5 0 0 1 20 9.5a3.25 3.25 0 0 1-3.25 3.25H8.5a2.25 2.25 0 0 0 0 4.5h1.5a2 2 0 0 1 0 4H8A5.5 5.5 0 0 1 2.5 15.75V11c0-.52.35-1.03 1-1.5Z" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "17.25", cy: "17.75", r: "3.25", fill: "#FF7759" })
+      ] });
+    }
+    if (key === "perplexity") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: colors.text, strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12 2.5v19M4.5 7h15M6 4.5 12 10l6-5.5M6 12v6.5L12 14v-4L6 12Zm12 0v6.5L12 14v-4l6 2Z" }) });
+    }
+    if (key === "nvidia") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "#74B71B", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M10.212 8.976V7.62c.127-.01.256-.017.388-.021 3.596-.117 5.957 3.184 5.957 3.184s-2.548 3.647-5.282 3.647a3.227 3.227 0 01-1.063-.175v-4.109c1.4.174 1.681.812 2.523 2.258l1.873-1.627a4.905 4.905 0 00-3.67-1.846 6.594 6.594 0 00-.729.044m0-4.476v2.025c.13-.01.259-.019.388-.024 5.002-.174 8.261 4.226 8.261 4.226s-3.743 4.69-7.643 4.69c-.338 0-.675-.031-1.007-.092v1.25c.278.038.558.057.838.057 3.629 0 6.253-1.91 8.794-4.169.421.347 2.146 1.193 2.501 1.564-2.416 2.083-8.048 3.763-11.24 3.763-.308 0-.603-.02-.894-.048V19.5H24v-15H10.21zm0 9.756v1.068c-3.356-.616-4.287-4.21-4.287-4.21a7.173 7.173 0 014.287-2.138v1.172h-.005a3.182 3.182 0 00-2.502 1.178s.615 2.276 2.507 2.931m-5.961-3.3c1.436-1.935 3.604-3.148 5.961-3.336V6.523C5.81 6.887 2 10.723 2 10.723s2.158 6.427 8.21 7.015v-1.166C5.77 16 4.25 10.958 4.25 10.958h-.002z" }) });
+    }
+    if (key === "microsoft" || key === "azure") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M11.49 2H2v9.492h9.492V2h-.002z", fill: "#F25022" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M22 2h-9.492v9.492H22V2z", fill: "#7FBA00" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M11.49 12.508H2V22h9.492v-9.492h-.002z", fill: "#00A4EF" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M22 12.508h-9.492V22H22v-9.492z", fill: "#FFB900" })
+      ] });
+    }
+    if (key === "amazon" || key === "bedrock") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "#FF9900", d: "M12 2.5 14.6 9.4 21.5 12l-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6L12 2.5Z" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "12", cy: "12", r: "2.1", fill: colors.markFg })
+      ] });
+    }
+    if (key === "bytedance" || key === "seed") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "#325AB4", d: "M3 5.2 6.2 6v12L3 18.8V5.2Z" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "#3C8CFF", d: "m8.2 9.4 3.2.8v8.6l-3.2-.8V9.4Z" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "#00C8D2", d: "m13.4 7.6 3.2-.8v10.4l-3.2.8V7.6Z" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "#78E6DC", d: "M18.6 4.4 21.8 5.2v13.6l-3.2-.8V4.4Z" })
+      ] });
+    }
+    if (key === "stepfun") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "#38BDF8", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M4 15.5h5v4.5H4v-4.5Zm5.5-5.5h5v10h-5V10ZM15 4.5h5v15.5h-5V4.5Z" }) });
+    }
+    if (key === "baidu") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "#2932E1", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "6.2", cy: "9.2", r: "2" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "9.8", cy: "5.8", r: "2" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "14.2", cy: "5.8", r: "2" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "17.8", cy: "9.2", r: "2" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M8 14.2c0-2 1.8-3.4 4-3.4s4 1.4 4 3.4c0 2.3-1.6 4.3-4 4.3s-4-2-4-4.3Z" })
+      ] });
+    }
+    if (key === "together") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M23.197 4.503A6 6 0 0015 2.307a5.973 5.973 0 00-2.995 4.933l5.996.008v.515h-5.996c.039.937.298 1.87.8 2.74a6 6 0 1010.39-6z", fill: "#EF2CC1" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M.805 4.5A6 6 0 003 12.697a5.972 5.972 0 005.77.127L5.779 7.627l.446-.257 2.997 5.192A6 6 0 10.804 4.5z", fill: "#CAAEF5" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12 23.894a6 6 0 005.999-6c0-2.13-1.1-3.996-2.775-5.06l-3.005 5.189-.444-.258 2.997-5.192A6 6 0 1012 23.894z", fill: "#FC4C02" })
+      ] });
+    }
+    if (key === "fireworks") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "#5019C5", fillRule: "evenodd", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M14.8 5l-2.801 6.795L9.195 5H7.397l3.072 7.428a1.64 1.64 0 003.038.002L16.598 5H14.8zm1.196 10.352l5.124-5.244-.699-1.669-5.596 5.739a1.664 1.664 0 00-.343 1.807 1.642 1.642 0 001.516 1.012L16 17l8-.02-.699-1.669-7.303.041h-.002zM2.88 10.104l.699-1.669 5.596 5.739c.468.479.603 1.189.343 1.807a1.643 1.643 0 01-1.516 1.012l-8-.018-.002.002.699-1.669 7.303.042-5.122-5.246z" }) });
+    }
+    if (key === "groq") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: colors.text, fillRule: "evenodd", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12.036 2c-3.853-.035-7 3-7.036 6.781-.035 3.782 3.055 6.872 6.908 6.907h2.42v-2.566h-2.292c-2.407.028-4.38-1.866-4.408-4.23-.029-2.362 1.901-4.298 4.308-4.326h.1c2.407 0 4.358 1.915 4.365 4.278v6.305c0 2.342-1.944 4.25-4.323 4.279a4.375 4.375 0 01-3.033-1.252l-1.851 1.818A7 7 0 0012.029 22h.092c3.803-.056 6.858-3.083 6.879-6.816v-6.5C18.907 4.963 15.817 2 12.036 2z" }) });
+    }
+    if (key === "cerebras") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fillRule: "evenodd", clipRule: "evenodd", d: "M14.121 2.701a9.299 9.299 0 000 18.598V22.7c-5.91 0-10.7-4.791-10.7-10.701S8.21 1.299 14.12 1.299V2.7zm4.752 3.677A7.353 7.353 0 109.42 17.643l-.901 1.074a8.754 8.754 0 01-1.08-12.334 8.755 8.755 0 0112.335-1.08l-.901 1.075zm-2.255.844a5.407 5.407 0 00-5.048 9.563l-.656 1.24a6.81 6.81 0 016.358-12.043l-.654 1.24zM14.12 8.539a3.46 3.46 0 100 6.922v1.402a4.863 4.863 0 010-9.726v1.402z", fill: "#F15A29" }) });
+    }
+    if (key === "other") {
+      return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: colors.text, strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: "12", cy: "12", r: "9" }),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 0 0 18M12 3a14.5 14.5 0 0 1 0 18" })
+      ] });
     }
     const initial = (id.trim()[0] || "A").toUpperCase();
     return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "fl-logo-fallback fl-mono", "aria-hidden": "true", children: initial });
@@ -14566,7 +14874,60 @@ input:focus-visible {
   var PERIOD_TABS = ["all", "30d", "7d", "today"];
   var REPORT_STORAGE_KEY = "ai-spend:report:v7";
   var DENSITY_STORAGE_KEY = "ai-spend:density:v1";
+  var WIDGETS_STORAGE_KEY = "ai-spend:widgets:v1";
+  var INFO_OPEN_STORAGE_KEY = "ai-spend:info-open:v1";
+  var INITIAL_WIDGET_PLACEMENTS = {
+    threadHeader: true,
+    threadInfo: false,
+    homepage: true
+  };
   var memoryCachedReport = null;
+  var memoryWidgetPlacements = null;
+  var widgetPlacementListeners = /* @__PURE__ */ new Set();
+  function isValidWidgetPlacements(value) {
+    if (!value || typeof value !== "object") return false;
+    const obj = value;
+    return typeof obj.threadHeader === "boolean" && typeof obj.threadInfo === "boolean" && typeof obj.homepage === "boolean";
+  }
+  function readCachedWidgetPlacements() {
+    if (memoryWidgetPlacements) return memoryWidgetPlacements;
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem(WIDGETS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (isValidWidgetPlacements(parsed)) {
+            memoryWidgetPlacements = parsed;
+            return parsed;
+          }
+        }
+      } catch {
+      }
+    }
+    return { ...INITIAL_WIDGET_PLACEMENTS };
+  }
+  function broadcastWidgetPlacements(next) {
+    memoryWidgetPlacements = next;
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(WIDGETS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+      }
+    }
+    for (const listener of widgetPlacementListeners) {
+      listener(next);
+    }
+  }
+  function readInitialInfoOpen(defaultOpen) {
+    if (typeof window === "undefined") return defaultOpen;
+    try {
+      const raw = window.localStorage.getItem(INFO_OPEN_STORAGE_KEY);
+      if (raw === "true") return true;
+      if (raw === "false") return false;
+    } catch {
+    }
+    return defaultOpen;
+  }
   function isValidCachedReport(value) {
     if (!value || typeof value !== "object") return false;
     const obj = value;
@@ -14814,13 +15175,66 @@ input:focus-visible {
     }, [connectionState, load]);
     return { report, error };
   }
-  function useThreadReceiptData(threadId) {
+  function useWidgetPlacements() {
+    const rpc2 = useRpc();
+    const [placements, setPlacements] = (0, import_react2.useState)(
+      () => readCachedWidgetPlacements()
+    );
+    (0, import_react2.useEffect)(() => {
+      const onLocalUpdate = (next) => {
+        setPlacements(next);
+      };
+      widgetPlacementListeners.add(onLocalUpdate);
+      return () => {
+        widgetPlacementListeners.delete(onLocalUpdate);
+      };
+    }, []);
+    const load = (0, import_react2.useCallback)(() => {
+      let active = true;
+      rpc2.call("getWidgetPlacements", null).then((next) => {
+        if (!active || !isValidWidgetPlacements(next)) return;
+        broadcastWidgetPlacements(next);
+      }).catch(() => {
+      });
+      return () => {
+        active = false;
+      };
+    }, [rpc2]);
+    (0, import_react2.useEffect)(() => load(), [load]);
+    useRealtime("widgets-updated", (payload) => {
+      if (isValidWidgetPlacements(payload)) {
+        broadcastWidgetPlacements(payload);
+      } else {
+        load();
+      }
+    });
+    const updatePlacements = (0, import_react2.useCallback)(
+      (patch) => {
+        const current = readCachedWidgetPlacements();
+        const optimistic = {
+          threadHeader: patch.threadHeader ?? current.threadHeader,
+          threadInfo: patch.threadInfo ?? current.threadInfo,
+          homepage: patch.homepage ?? current.homepage
+        };
+        broadcastWidgetPlacements(optimistic);
+        rpc2.call("setWidgetPlacements", patch).then((saved) => {
+          if (isValidWidgetPlacements(saved)) {
+            broadcastWidgetPlacements(saved);
+          }
+        }).catch(() => {
+        });
+      },
+      [rpc2]
+    );
+    return { placements, updatePlacements };
+  }
+  function useThreadReceiptData(threadId, enabled = true) {
     const rpc2 = useRpc();
     const connectionState = useRealtimeConnectionState();
     const [receipt, setReceipt] = (0, import_react2.useState)(null);
     const hasConnectedRef = (0, import_react2.useRef)(false);
     const load = (0, import_react2.useCallback)(() => {
-      if (!threadId) return () => {
+      if (!enabled || !threadId) return () => {
       };
       let active = true;
       rpc2.call("getThreadReceipt", { threadId }).then((next) => {
@@ -14831,7 +15245,7 @@ input:focus-visible {
       return () => {
         active = false;
       };
-    }, [rpc2, threadId]);
+    }, [enabled, rpc2, threadId]);
     (0, import_react2.useEffect)(() => load(), [load]);
     useRealtime("thread-spend-updated", (payload) => {
       const updatedThreadId = typeof payload === "object" && payload !== null && "threadId" in payload && typeof payload.threadId === "string" ? payload.threadId : null;
@@ -15187,75 +15601,132 @@ input:focus-visible {
       ] }) : null
     ] }) });
   }
-  function ThreadReceiptCard({ receipt }) {
-    const showSaved = receipt.savedUsd > 0;
-    const showCanSave = !showSaved && receipt.canSaveUsd > 0;
-    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-spend-root", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-pop", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-pop-head", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-pop-title", children: "Thread" }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-bb-pop-summary fl-mono", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("strong", { children: receipt.paidLabel }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-dot", children: "·" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: receipt.tokensLabel })
+  function ProviderLogo({ id, isFluence, size = 14 }) {
+    const resolved = id || (isFluence ? "fluence" : "other");
+    if (resolved === "fluence") {
+      return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FluenceMark, { size });
+    }
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ToolLogoSvg, { id: resolved, size });
+  }
+  function ThreadReceiptCard({
+    receipt,
+    collapsible = false,
+    defaultOpen = false
+  }) {
+    const [open, setOpen] = (0, import_react2.useState)(
+      () => collapsible ? readInitialInfoOpen(defaultOpen) : true
+    );
+    const showCanSave = !receipt.isFluence && receipt.canSaveUsd > 0;
+    const providerName = receipt.providerLabel || (receipt.isFluence ? "Fluence" : "External API");
+    const rates = receipt.rates;
+    const toggleOpen = () => {
+      const next = !open;
+      setOpen(next);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(INFO_OPEN_STORAGE_KEY, String(next));
+        } catch {
+        }
+      }
+    };
+    const body = /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-kv-top", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-kv-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-kv-k", children: "Provider" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-kv-v", children: [
+            receipt.isFluence ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FluenceMark, { size: 14 }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ProviderLogo, { id: receipt.providerId, isFluence: false, size: 14 }),
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: providerName })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-kv-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-kv-k", children: "Model" }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-kv-v", children: [
+            receipt.modelVendor ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ToolLogoSvg, { id: receipt.modelVendor, size: 14 }) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { children: receipt.model })
+          ] })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-tok-strip", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-tok-cell", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-tok-k", children: "In" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-tok-v fl-mono", children: receipt.inputTokensLabel })
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-ledger", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", {}),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-head", children: "Tokens" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-l-head", children: [
+          "Cost ",
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-unit", children: "/1M" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-tok-cell", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-tok-k", children: "Out" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-tok-v fl-mono", children: receipt.outputTokensLabel })
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-k", children: "Input" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-tok fl-mono", children: receipt.uncachedInputTokensLabel }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-rate fl-mono", children: rates ? rates.inputLabel : "—" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-k", children: "Output" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-tok fl-mono", children: receipt.outputTokensLabel }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-rate fl-mono", children: rates ? rates.outputLabel : "—" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-l-k", children: [
+          "Cached",
+          receipt.cachedPct > 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-l-pct", children: [
+            " · ",
+            receipt.cachedLabel
+          ] }) : null
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-tok-cell", title: `${receipt.cachedTokensLabel} cached`, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-tok-k", children: "Cached" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-tok-v fl-mono", children: receipt.cachedLabel })
-        ] })
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-tok fl-mono", children: receipt.cachedTokensLabel }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-l-rate fl-mono", children: rates ? rates.cacheReadLabel : "—" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-pop-meta", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-kv", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-k", children: "Model" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-v fl-mono", children: receipt.model })
-        ] }),
-        showSaved ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-kv", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-k", children: "Saved" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-bb-v fl-bb-v-save fl-mono", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FluenceMark, { size: 15 }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
-              receipt.savedDeltaLabel,
-              receipt.discountPct > 0 ? ` (${receipt.pctLabel})` : ""
-            ] })
+      showCanSave ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-cansave-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-kv-k", children: "Can save" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-kv-v fl-bb-v-cansave fl-mono", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FluenceMark, { size: 14 }),
+          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+            receipt.canSaveLabel,
+            receipt.canSavePctLabel ? ` (${receipt.canSavePctLabel})` : ""
           ] })
-        ] }) : null,
-        showCanSave ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-kv", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-k", children: "Can save" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-bb-v fl-bb-v-cansave fl-mono", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(FluenceMark, { size: 15 }),
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
-              receipt.canSaveLabel,
-              receipt.canSavePctLabel ? ` (${receipt.canSavePctLabel})` : ""
-            ] })
-          ] })
-        ] }) : null
-      ] })
-    ] }) });
+        ] })
+      ] }) : null
+    ] });
+    if (collapsible) {
+      return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-spend-root", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-bb-pop is-collapsible", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "fl-fold-bar fl-mono",
+            "aria-expanded": open,
+            onClick: toggleOpen,
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-fold-bar-left", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ProviderLogo, { id: receipt.providerId, isFluence: receipt.isFluence, size: 14 }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("strong", { className: "fl-bb-pill-paid", children: receipt.paidLabel }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-pill-dot", children: "·" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-pill-tok", children: receipt.tokensLabel })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-fold-bar-right", children: [
+                !open && receipt.cachedPct > 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { children: [
+                  receipt.cachedLabel,
+                  " cache"
+                ] }) : null,
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(CaretIcon, {})
+              ] })
+            ]
+          }
+        ),
+        open ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-fold-body", children: body }) : null
+      ] }) });
+    }
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-spend-root", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-bb-pop is-floating", children: body }) });
   }
   function ThreadHeaderSpendAction({
     threadId,
     isCompactViewport
   }) {
-    const receipt = useThreadReceiptData(threadId);
+    const { placements } = useWidgetPlacements();
+    const receipt = useThreadReceiptData(threadId, placements.threadHeader);
     const [openState, setOpenState] = (0, import_react2.useState)(null);
     const pillRef = (0, import_react2.useRef)(null);
     const popRef = (0, import_react2.useRef)(null);
-    const open = openState?.threadId === threadId;
+    const open = placements.threadHeader && openState?.threadId === threadId;
     const measureCoords = (0, import_react2.useCallback)(() => {
       const el = pillRef.current;
       if (!el || typeof window === "undefined") return null;
       const rect = el.getBoundingClientRect();
       const rawRight = window.innerWidth - rect.right;
-      const maxRight = Math.max(8, window.innerWidth - 264);
+      const maxRight = Math.max(8, window.innerWidth - 272);
       return {
         top: Math.round(rect.bottom + 6),
         right: Math.round(Math.max(8, Math.min(maxRight, rawRight)))
@@ -15293,7 +15764,8 @@ input:focus-visible {
         window.removeEventListener("scroll", onReposition, true);
       };
     }, [open, threadId, measureCoords]);
-    if (!receipt?.hasData) return null;
+    if (!placements.threadHeader || !receipt?.hasData) return null;
+    const providerName = receipt.providerLabel || (receipt.isFluence ? "Fluence" : "External API");
     return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "fl-spend-root fl-bb-header-slot", children: [
       /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
         "button",
@@ -15303,7 +15775,7 @@ input:focus-visible {
           className: "fl-bb-pill fl-mono",
           "aria-expanded": open,
           "aria-haspopup": "dialog",
-          title: `${receipt.paidLabel} · ${receipt.inputTokensLabel} in / ${receipt.outputTokensLabel} out · ${receipt.cachedLabel} cached`,
+          title: `${providerName} · ${receipt.paidLabel} · ${receipt.tokensLabel} tok`,
           onClick: (event) => {
             event.stopPropagation();
             if (open) {
@@ -15314,6 +15786,7 @@ input:focus-visible {
             setOpenState({ threadId, ...measured });
           },
           children: [
+            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ProviderLogo, { id: receipt.providerId, isFluence: receipt.isFluence, size: 14 }),
             /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-pill-paid", children: receipt.paidLabel }),
             !isCompactViewport ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
               /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-bb-pill-dot", children: "·" }),
@@ -15345,18 +15818,113 @@ input:focus-visible {
     ] });
   }
   function ThreadSpendInfoSection({ threadId }) {
-    const receipt = useThreadReceiptData(threadId);
-    if (!receipt?.hasData) return null;
-    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(experimental_InfoSection, { label: "Thread spend", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ThreadReceiptCard, { receipt }) });
+    const { placements } = useWidgetPlacements();
+    const receipt = useThreadReceiptData(threadId, placements.threadInfo);
+    if (!placements.threadInfo || !receipt?.hasData) return null;
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(experimental_InfoSection, { label: "Thread spend", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(ThreadReceiptCard, { receipt, collapsible: true }) });
   }
   function SpendNavPanel() {
     return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-page-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-page-inner", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(AgentUsageSpendWidget, { defaultDensity: "full" }) }) });
   }
   function SpendHomepageSection() {
+    const { placements } = useWidgetPlacements();
+    if (!placements.homepage) {
+      return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { "data-fl-hidden": "true", hidden: true });
+    }
     return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(AgentUsageSpendWidget, { defaultDensity: "folded", persistDensity: true });
   }
+  function PlacementGraphic({ slot }) {
+    if (slot === "threadHeader") {
+      return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { className: "fl-mini-win", viewBox: "0 0 46 30", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("line", { x1: "0", y1: "9", x2: "46", y2: "9", stroke: "var(--c-line-strong)", strokeWidth: "1" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("line", { x1: "33", y1: "9", x2: "33", y2: "30", stroke: "var(--c-line)", strokeWidth: "1" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("rect", { x: "20", y: "2.5", width: "12", height: "4.5", rx: "1.5", fill: "var(--c-accent)" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("rect", { x: "14", y: "11.5", width: "17", height: "13", rx: "2", fill: "var(--c-surface)", stroke: "var(--c-accent)", strokeWidth: "1.2" })
+      ] });
+    }
+    if (slot === "threadInfo") {
+      return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { className: "fl-mini-win", viewBox: "0 0 46 30", fill: "none", "aria-hidden": "true", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("line", { x1: "0", y1: "7", x2: "46", y2: "7", stroke: "var(--c-line)", strokeWidth: "1" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("line", { x1: "29", y1: "7", x2: "29", y2: "30", stroke: "var(--c-line-strong)", strokeWidth: "1" }),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("rect", { x: "31.5", y: "16", width: "12", height: "11", rx: "1.8", fill: "var(--c-accent)" })
+      ] });
+    }
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("svg", { className: "fl-mini-win", viewBox: "0 0 46 30", fill: "none", "aria-hidden": "true", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("line", { x1: "10", y1: "0", x2: "10", y2: "30", stroke: "var(--c-line)", strokeWidth: "1" }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("rect", { x: "15", y: "6", width: "25", height: "9", rx: "2", fill: "var(--c-surface)", stroke: "var(--c-line-strong)", strokeWidth: "1" }),
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("rect", { x: "15", y: "18", width: "25", height: "6.5", rx: "1.8", fill: "var(--c-accent)" })
+    ] });
+  }
   function SpendSettingsSection() {
-    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(AgentUsageSpendWidget, { defaultDensity: "full" });
+    const { placements, updatePlacements } = useWidgetPlacements();
+    const navigate = useBbNavigate();
+    const items = [
+      {
+        key: "threadHeader",
+        name: "Thread header",
+        detail: "Top bar pill and spend popover",
+        ariaLabel: "Show widget in thread header"
+      },
+      {
+        key: "threadInfo",
+        name: "Thread info",
+        detail: "Card in the right thread info panel",
+        ariaLabel: "Show widget in thread info panel"
+      },
+      {
+        key: "homepage",
+        name: "Home page",
+        detail: "Summary card below New thread",
+        ariaLabel: "Show widget on home page"
+      }
+    ];
+    return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-spend-root", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-widgets-wrap", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-widgets-card", children: items.map((item) => {
+        const checked = placements[item.key];
+        const toggle = () => updatePlacements({ [item.key]: !checked });
+        return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          "div",
+          {
+            className: "fl-place-row",
+            onClick: toggle,
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-place-left", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(PlacementGraphic, { slot: item.key }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "fl-place-text", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-place-name", children: item.name }),
+                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-place-sub", children: item.detail })
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "button",
+                {
+                  type: "button",
+                  role: "switch",
+                  className: "fl-switch",
+                  "aria-checked": checked,
+                  "aria-label": item.ariaLabel,
+                  onClick: (event) => {
+                    event.stopPropagation();
+                    toggle();
+                  },
+                  children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "fl-switch-thumb" })
+                }
+              )
+            ]
+          },
+          item.key
+        );
+      }) }),
+      typeof navigate.toPluginPanel === "function" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "fl-widgets-foot", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+        "button",
+        {
+          type: "button",
+          className: "fl-open-panel-btn",
+          onClick: () => navigate.toPluginPanel?.("spend"),
+          children: "Open AI Spend →"
+        }
+      ) }) : null
+    ] }) });
   }
   var app_default = definePluginApp((app) => {
     app.slots.navPanel({
@@ -15373,7 +15941,7 @@ input:focus-visible {
     });
     app.slots.settingsSection({
       id: "spend-overview",
-      title: "AI Spend",
+      title: "Widgets",
       component: SpendSettingsSection
     });
     const slotsWithHeader = app.slots;
@@ -15442,6 +16010,30 @@ input:focus-visible {
       new URL(url).hostname
     ] });
   }
+  function StatusBarRow() {
+    const [visible, setVisible] = (0, import_react3.useState)(null);
+    const load = (0, import_react3.useCallback)(() => {
+      request("getWidgets").then(
+        (answer) => setVisible(answer.statusBar !== false),
+        () => setVisible((known) => known ?? true)
+      );
+    }, []);
+    (0, import_react3.useEffect)(load, [load]);
+    useRealtime("widgets-updated", load);
+    if (visible === null) return null;
+    const toggle = () => {
+      const next = !visible;
+      setVisible(next);
+      void request("setWidgets", { statusBar: next }).then(
+        (answer) => setVisible(answer.statusBar !== false),
+        () => setVisible(!next)
+      );
+    };
+    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "key-row", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "Status bar" }),
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("button", { type: "button", "aria-pressed": visible, onClick: toggle, children: visible ? "Hide" : "Show" })
+    ] });
+  }
   function Panel() {
     const [blocked, setBlocked] = (0, import_react3.useState)(null);
     (0, import_react3.useEffect)(() => whenBlocked(setBlocked), []);
@@ -15451,6 +16043,7 @@ input:focus-visible {
         openUrl(blocked);
         setBlocked(null);
       } }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StatusBarRow, {}),
       /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(KeyRow, {})
     ] });
   }

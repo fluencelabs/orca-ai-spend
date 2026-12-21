@@ -61,6 +61,36 @@ function UnopenedPage({ url, onOpen }: { url: string; onOpen: () => void }) {
   return <button type="button" className="open-page" onClick={onOpen}>Open {new URL(url).hostname}</button>;
 }
 
+/** Toggle whether today's usage appears in Orca's bottom status bar. */
+function StatusBarRow() {
+  const [visible, setVisible] = useState<boolean | null>(null);
+  const load = useCallback(() => {
+    request<{ statusBar: boolean }>("getWidgets").then(
+      (answer) => setVisible(answer.statusBar !== false),
+      () => setVisible((known) => known ?? true),
+    );
+  }, []);
+  useEffect(load, [load]);
+  useRealtime("widgets-updated", load);
+  if (visible === null) return null;
+  const toggle = () => {
+    const next = !visible;
+    setVisible(next);
+    void request<{ statusBar: boolean }>("setWidgets", { statusBar: next }).then(
+      (answer) => setVisible(answer.statusBar !== false),
+      () => setVisible(!next),
+    );
+  };
+  return (
+    <div className="key-row">
+      <span>Status bar</span>
+      <button type="button" aria-pressed={visible} onClick={toggle}>
+        {visible ? "Hide" : "Show"}
+      </button>
+    </div>
+  );
+}
+
 function Panel() {
   const [blocked, setBlocked] = useState<string | null>(null);
   useEffect(() => whenBlocked(setBlocked), []);
@@ -73,6 +103,7 @@ function Panel() {
           setBlocked(null);
         }} />
       ) : null}
+      <StatusBarRow />
       <KeyRow />
     </>
   );

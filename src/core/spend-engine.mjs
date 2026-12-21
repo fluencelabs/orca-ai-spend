@@ -248,6 +248,169 @@ export function formatBalanceUsd(value) {
   return `$${n.toFixed(2)}`;
 }
 
+const RATE_USD_FORMAT = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
+
+/**
+ * Format a USD rate per 1M tokens with up to four decimals for sub-cent prices (e.g. "$0.07", "$0.019", "$2.50").
+ * @param {number} value
+ * @returns {string}
+ */
+export function formatRatePerM(value) {
+  const n = Number.isFinite(value) ? Math.max(0, value) : 0;
+  return RATE_USD_FORMAT.format(n);
+}
+
+const MODEL_LAB_PREFIX_ALIASES = {
+  anthropic: "anthropic",
+  claude: "anthropic",
+  openai: "openai",
+  gpt: "openai",
+  deepseek: "deepseek",
+  google: "google",
+  gemini: "google",
+  vertex: "google",
+  vertexai: "google",
+  qwen: "qwen",
+  alibaba: "qwen",
+  alibabacloud: "qwen",
+  dashscope: "qwen",
+  moonshot: "moonshot",
+  moonshotai: "moonshot",
+  kimi: "moonshot",
+  zai: "zai",
+  zhipu: "zai",
+  zhipuai: "zai",
+  glm: "zai",
+  minimax: "minimax",
+  xai: "xai",
+  grok: "xai",
+  spacex: "xai",
+  spacexai: "xai",
+  spacexsi: "xai",
+  mistral: "mistral",
+  mistralai: "mistral",
+  meta: "meta",
+  metallama: "meta",
+  llama: "meta",
+  xiaomi: "xiaomi",
+  mimo: "xiaomi",
+  cohere: "cohere",
+  perplexity: "perplexity",
+  nvidia: "nvidia",
+  microsoft: "microsoft",
+  azure: "microsoft",
+  amazon: "amazon",
+  amazonbedrock: "amazon",
+  bedrock: "amazon",
+  bytedance: "bytedance",
+  bytedanceseed: "bytedance",
+  seed: "bytedance",
+  stepfun: "stepfun",
+  baidu: "baidu",
+  together: "together",
+  togetherai: "together",
+  fireworks: "fireworks",
+  fireworksai: "fireworks",
+  groq: "groq",
+  cerebras: "cerebras",
+  fluence: "fluence",
+  profile: "fluence",
+};
+
+const FAMILY_TO_LAB = {
+  Anthropic: "anthropic",
+  DeepSeek: "deepseek",
+  GPT: "openai",
+  Gemini: "google",
+  Gemma: "google",
+  Grok: "xai",
+  Qwen: "qwen",
+  Kimi: "moonshot",
+  GLM: "zai",
+  MiniMax: "minimax",
+  Mistral: "mistral",
+  Llama: "meta",
+  MiMo: "xiaomi",
+};
+
+/**
+ * Resolve the AI model lab logo identifier (e.g. "deepseek", "anthropic", "openai", "google", "qwen")
+ * for a raw or catalog-matched model slug.
+ * @param {string | null | undefined} modelSlug
+ * @param {Record<string, any> | null | undefined} [catalogModel]
+ * @returns {string}
+ */
+export function resolveModelVendor(modelSlug, catalogModel = null) {
+  const raw = String(modelSlug || "").trim().toLowerCase();
+  if (/^(?:fluence\/(?:cheapest|coder|architect|routines)(?:$|:)|profile\/)/.test(raw)) {
+    return "fluence";
+  }
+
+  const catalogId = typeof catalogModel?.id === "string" ? catalogModel.id.trim().toLowerCase() : "";
+  if (catalogId.includes("/")) {
+    const catPrefix = catalogId.split("/")[0].replace(/[^a-z0-9]/g, "");
+    if (catPrefix && MODEL_LAB_PREFIX_ALIASES[catPrefix]) {
+      return MODEL_LAB_PREFIX_ALIASES[catPrefix];
+    }
+  }
+
+  for (const field of [catalogModel?.vendor, catalogModel?.owned_by]) {
+    if (typeof field === "string" && field.trim()) {
+      const norm = field.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (norm && MODEL_LAB_PREFIX_ALIASES[norm]) {
+        return MODEL_LAB_PREFIX_ALIASES[norm];
+      }
+    }
+  }
+
+  const stripped = raw.replace(
+    /^(?:(?:fluence(?:-anthropic)?|codex|opencode|claude-code|justprosh|openrouter)\/)+/,
+    "",
+  );
+  if (stripped.includes("/")) {
+    const prefix = stripped.split("/")[0].replace(/[^a-z0-9]/g, "");
+    if (prefix && MODEL_LAB_PREFIX_ALIASES[prefix]) {
+      return MODEL_LAB_PREFIX_ALIASES[prefix];
+    }
+  }
+
+  const family = classifyModelFamily(catalogId || stripped || raw);
+  return FAMILY_TO_LAB[family] ?? "";
+}
+
+/**
+ * Resolve per-1M input, output, and cache-read rates for a thread receipt.
+ * Uses Fluence pricing on Fluence threads and retail list pricing on external metered threads.
+ * @param {Record<string, any> | null | undefined} catalogModel
+ * @param {boolean} isFluence
+ */
+export function extractCatalogRates(catalogModel, isFluence) {
+  const fluenceRates = normalizeRates(catalogModel?.pricing);
+  const discount = Number(catalogModel?.discount_percent ?? catalogModel?.discountPercent) || 0;
+  const listRates =
+    normalizeRates(catalogModel?.list_pricing ?? catalogModel?.listPricing) ??
+    (fluenceRates && discount > 0 && discount < 99
+      ? Object.fromEntries(
+          Object.entries(fluenceRates).map(([kind, rate]) => [kind, rate / (1 - discount / 100)]),
+        )
+      : fluenceRates);
+  const chosen = isFluence ? fluenceRates : listRates;
+  if (!chosen) return null;
+  return {
+    inputUsdPerM: chosen.input,
+    outputUsdPerM: chosen.output,
+    cacheReadUsdPerM: chosen.cacheRead,
+    inputLabel: formatRatePerM(chosen.input),
+    outputLabel: formatRatePerM(chosen.output),
+    cacheReadLabel: formatRatePerM(chosen.cacheRead),
+  };
+}
+
 /**
  * Format a receipt USD amount (always shows cents below $100 for precision, e.g. "$0.37", "$3.81").
  * @param {number} value
@@ -411,8 +574,8 @@ function normalizeRates(rates) {
   const input = parseRate(rates.input ?? rates.prompt, NaN);
   const output = parseRate(rates.output ?? rates.completion, NaN);
   if (!Number.isFinite(input) || !Number.isFinite(output)) return null;
-  const cacheRead = parseRate(rates.cache_read ?? rates.cached_input ?? rates.input_cache_read, input);
-  const cacheWrite = parseRate(rates.cache_write ?? rates.input_cache_write, input);
+  const cacheRead = parseRate(rates.cache_read ?? rates.cacheRead ?? rates.cached_input ?? rates.input_cache_read, input);
+  const cacheWrite = parseRate(rates.cache_write ?? rates.cacheWrite ?? rates.input_cache_write, input);
   return { input, output, cacheRead, cacheWrite };
 }
 
@@ -3090,6 +3253,8 @@ export async function buildThreadReceipt(options) {
     hasData: false,
     threadId,
     isFluence: false,
+    providerId: "",
+    providerLabel: "",
     paidUsd: 0,
     retailUsd: 0,
     savedUsd: 0,
@@ -3104,16 +3269,20 @@ export async function buildThreadReceipt(options) {
     pctLabel: "-0%",
     canSavePctLabel: "",
     model: "",
+    modelVendor: "",
     tokens: 0,
     tokensLabel: "0",
     inputTokens: 0,
     inputTokensLabel: "0",
+    uncachedInputTokens: 0,
+    uncachedInputTokensLabel: "0",
     outputTokens: 0,
     outputTokensLabel: "0",
     cachedTokens: 0,
     cachedTokensLabel: "0",
     cachedPct: 0,
     cachedLabel: "0%",
+    rates: null,
   };
 
   if (!threadId) return empty;
@@ -3195,11 +3364,20 @@ export async function buildThreadReceipt(options) {
       let canSaveUsd = 0;
       let totalTokens = 0;
       let totalInputAll = 0;
+      let totalUncachedInputAll = 0;
       let totalOutputAll = 0;
       let totalCacheRead = 0;
       let hasFluenceRow = false;
       let primaryModel = "";
       let primaryModelTokens = -1;
+      /** @type {Record<string, any> | null} */
+      let primaryMatched = null;
+      let primaryFluenceModel = "";
+      let primaryFluenceModelTokens = -1;
+      /** @type {Record<string, any> | null} */
+      let primaryFluenceMatched = null;
+      let primaryExternalProv = "";
+      let primaryExternalTokens = -1;
       let countedRows = 0;
 
       for (const row of rows) {
@@ -3215,21 +3393,34 @@ export async function buildThreadReceipt(options) {
         const cacheRead = Math.max(0, Number(row.cache_read_tokens || 0));
         const cacheWrite = Math.max(0, Number(row.cache_write_tokens || 0));
         const turnInput = uncachedInput + cacheRead + cacheWrite;
+        const turnUncachedInput = uncachedInput + cacheWrite;
         const turnOutput = output + reasoning;
         const turnTokens = turnInput + turnOutput;
         if (turnTokens <= 0) continue;
 
+        const matched = matchCatalogModel(mod, catalog);
+
         countedRows += 1;
         totalTokens += turnTokens;
         totalInputAll += turnInput;
+        totalUncachedInputAll += turnUncachedInput;
         totalOutputAll += turnOutput;
         totalCacheRead += cacheRead;
         if (turnTokens > primaryModelTokens) {
           primaryModelTokens = turnTokens;
           primaryModel = mod;
+          primaryMatched = matched;
+        }
+        if (isFluence && turnTokens > primaryFluenceModelTokens) {
+          primaryFluenceModelTokens = turnTokens;
+          primaryFluenceModel = mod;
+          primaryFluenceMatched = matched;
+        }
+        if (!isFluence && turnTokens > primaryExternalTokens) {
+          primaryExternalTokens = turnTokens;
+          primaryExternalProv = prov;
         }
 
-        const matched = matchCatalogModel(mod, catalog);
         const priced = priceTokensAgainstCatalog(
           { uncachedInput, cacheRead, cacheWrite, output, reasoning },
           matched,
@@ -3250,39 +3441,50 @@ export async function buildThreadReceipt(options) {
       }
 
       if (countedRows > 0 && totalTokens > 0) {
+        const effectiveCanSaveUsd = hasFluenceRow ? 0 : canSaveUsd;
         const savedUsd = Math.max(0, retailUsd - paidUsd);
         const discountPct = retailUsd > 0 ? Math.round((savedUsd / retailUsd) * 100) : 0;
-        const canSavePct = canSaveUsd > 0 && paidUsd > 0 ? Math.round((canSaveUsd / paidUsd) * 100) : 0;
+        const canSavePct = effectiveCanSaveUsd > 0 && paidUsd > 0 ? Math.round((effectiveCanSaveUsd / paidUsd) * 100) : 0;
         const cachedPct = totalInputAll > 0 ? Math.round((totalCacheRead / totalInputAll) * 100) : 0;
-        const bareModel = primaryModel.includes("/") ? primaryModel.split("/").slice(1).join("/") : primaryModel;
+        const chosenModel = hasFluenceRow && primaryFluenceModel ? primaryFluenceModel : primaryModel;
+        const chosenMatched = hasFluenceRow && primaryFluenceModel ? primaryFluenceMatched : primaryMatched;
+        const bareModel = chosenModel.includes("/") ? chosenModel.split("/").slice(1).join("/") : chosenModel;
+        const providerId = hasFluenceRow ? "fluence" : apiIdOf(primaryExternalProv || "other");
+        const providerLabel = hasFluenceRow ? "Fluence" : hoverProviderName(providerId);
         return {
           hasData: true,
           threadId,
           isFluence: hasFluenceRow,
+          providerId,
+          providerLabel,
           paidUsd,
           retailUsd,
           savedUsd,
-          canSaveUsd,
+          canSaveUsd: effectiveCanSaveUsd,
           discountPct,
           canSavePct,
           paidLabel: formatReceiptUsd(paidUsd),
           retailLabel: formatReceiptUsd(retailUsd),
           savedLabel: formatReceiptUsd(savedUsd),
           savedDeltaLabel: `-${formatReceiptUsd(savedUsd)}`,
-          canSaveLabel: formatReceiptUsd(canSaveUsd),
+          canSaveLabel: formatReceiptUsd(effectiveCanSaveUsd),
           pctLabel: `-${discountPct}%`,
           canSavePctLabel: canSavePct > 0 ? `-${canSavePct}%` : "",
           model: bareModel || "unknown",
+          modelVendor: resolveModelVendor(chosenModel, chosenMatched),
           tokens: totalTokens,
           tokensLabel: formatTokens(totalTokens),
           inputTokens: totalInputAll,
           inputTokensLabel: formatTokens(totalInputAll),
+          uncachedInputTokens: totalUncachedInputAll,
+          uncachedInputTokensLabel: formatTokens(totalUncachedInputAll),
           outputTokens: totalOutputAll,
           outputTokensLabel: formatTokens(totalOutputAll),
           cachedTokens: totalCacheRead,
           cachedTokensLabel: formatTokens(totalCacheRead),
           cachedPct,
           cachedLabel: `${cachedPct}%`,
+          rates: extractCatalogRates(chosenMatched, hasFluenceRow),
         };
       }
     }
@@ -3349,37 +3551,49 @@ export async function buildThreadReceipt(options) {
   const canSavePct = canSaveUsd > 0 && paidUsd > 0 ? Math.round((canSaveUsd / paidUsd) * 100) : 0;
   const cachedPct = totalInputAll > 0 ? Math.round((cacheRead / totalInputAll) * 100) : 0;
   const totalOutputAll = rawOutput + rawReasoning;
+  const totalUncachedInputAll = Math.max(0, totalInputAll - cacheRead);
   const displayModel = modelFromEvents
     ? (modelFromEvents.includes("/") ? modelFromEvents.split("/").slice(1).join("/") : modelFromEvents)
     : (matched?.id ? String(matched.id).split("/").slice(1).join("/") : "unknown");
+  const rawProv = providerIdLower.replace(/^acp-/, "");
+  const providerId = isFluenceThread ? "fluence" : (rawProv ? apiIdOf(rawProv) : "other");
+  const providerLabel = isFluenceThread ? "Fluence" : hoverProviderName(providerId);
+  const effectiveCanSaveUsd = isFluenceThread ? 0 : canSaveUsd;
+  const effectiveCanSavePct = isFluenceThread ? 0 : canSavePct;
 
   return {
     hasData: true,
     threadId,
     isFluence: isFluenceThread,
+    providerId,
+    providerLabel,
     paidUsd,
     retailUsd,
     savedUsd,
-    canSaveUsd,
+    canSaveUsd: effectiveCanSaveUsd,
     discountPct,
-    canSavePct,
+    canSavePct: effectiveCanSavePct,
     paidLabel: formatReceiptUsd(paidUsd),
     retailLabel: formatReceiptUsd(retailUsd),
     savedLabel: formatReceiptUsd(savedUsd),
     savedDeltaLabel: `-${formatReceiptUsd(savedUsd)}`,
-    canSaveLabel: formatReceiptUsd(canSaveUsd),
+    canSaveLabel: formatReceiptUsd(effectiveCanSaveUsd),
     pctLabel: `-${discountPct}%`,
-    canSavePctLabel: canSavePct > 0 ? `-${canSavePct}%` : "",
+    canSavePctLabel: effectiveCanSavePct > 0 ? `-${effectiveCanSavePct}%` : "",
     model: displayModel,
+    modelVendor: resolveModelVendor(modelFromEvents || matched?.id || displayModel, matched),
     tokens: totalTokens,
     tokensLabel: formatTokens(totalTokens),
     inputTokens: totalInputAll,
     inputTokensLabel: formatTokens(totalInputAll),
+    uncachedInputTokens: totalUncachedInputAll,
+    uncachedInputTokensLabel: formatTokens(totalUncachedInputAll),
     outputTokens: totalOutputAll,
     outputTokensLabel: formatTokens(totalOutputAll),
     cachedTokens: cacheRead,
     cachedTokensLabel: formatTokens(cacheRead),
     cachedPct,
     cachedLabel: `${cachedPct}%`,
+    rates: extractCatalogRates(matched, isFluenceThread),
   };
 }

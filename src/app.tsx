@@ -18,10 +18,11 @@ import type {
   rpcContract,
   SpendReportDto,
   ThreadReceiptDto,
+  WidgetPlacementsDto,
 } from "./contract.js";
 import { isCurrentCalendar } from "./calendar.js";
 import { DailyActivity, SpendOverview, SpendTables, TokenBreakdown } from "./card";
-import { FluenceMark } from "./logos";
+import { FluenceMark, ToolLogoSvg } from "./logos";
 import { postHref } from "./post-links";
 import { DEFAULT_THEME, encodeShare, PERIOD_LABELS, SHARE_TARGETS, shareHref, type CardTheme, type ShareTarget } from "./share";
 import { readCardTheme } from "./theme";
@@ -33,8 +34,72 @@ const PERIOD_TABS: readonly PeriodKeyDto[] = ["all", "30d", "7d", "today"];
 
 const REPORT_STORAGE_KEY = "ai-spend:report:v7";
 const DENSITY_STORAGE_KEY = "ai-spend:density:v1";
+const WIDGETS_STORAGE_KEY = "ai-spend:widgets:v1";
+const INFO_OPEN_STORAGE_KEY = "ai-spend:info-open:v1";
+const INITIAL_WIDGET_PLACEMENTS: WidgetPlacementsDto = {
+  threadHeader: true,
+  threadInfo: false,
+  homepage: true,
+};
 
 let memoryCachedReport: SpendReportDto | null = null;
+let memoryWidgetPlacements: WidgetPlacementsDto | null = null;
+const widgetPlacementListeners = new Set<(next: WidgetPlacementsDto) => void>();
+
+function isValidWidgetPlacements(value: unknown): value is WidgetPlacementsDto {
+  if (!value || typeof value !== "object") return false;
+  const obj = value as Partial<WidgetPlacementsDto>;
+  return (
+    typeof obj.threadHeader === "boolean" &&
+    typeof obj.threadInfo === "boolean" &&
+    typeof obj.homepage === "boolean"
+  );
+}
+
+function readCachedWidgetPlacements(): WidgetPlacementsDto {
+  if (memoryWidgetPlacements) return memoryWidgetPlacements;
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.localStorage.getItem(WIDGETS_STORAGE_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (isValidWidgetPlacements(parsed)) {
+          memoryWidgetPlacements = parsed;
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore storage unavailability.
+    }
+  }
+  return { ...INITIAL_WIDGET_PLACEMENTS };
+}
+
+function broadcastWidgetPlacements(next: WidgetPlacementsDto): void {
+  memoryWidgetPlacements = next;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(WIDGETS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore quota or storage unavailability.
+    }
+  }
+  for (const listener of widgetPlacementListeners) {
+    listener(next);
+  }
+}
+
+function readInitialInfoOpen(defaultOpen: boolean): boolean {
+  if (typeof window === "undefined") return defaultOpen;
+  try {
+    const raw = window.localStorage.getItem(INFO_OPEN_STORAGE_KEY);
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+  } catch {
+    // Ignore storage errors.
+  }
+  return defaultOpen;
+}
 
 function isValidCachedReport(value: unknown): value is SpendReportDto {
   if (!value || typeof value !== "object") return false;
@@ -311,14 +376,82 @@ function useSpendReportData() {
   return { report, error };
 }
 
-function useThreadReceiptData(threadId: string) {
+function useWidgetPlacements() {
+  const rpc = useRpc<typeof rpcContract>();
+  const [placements, setPlacements] = useState<WidgetPlacementsDto>(() =>
+    readCachedWidgetPlacements(),
+  );
+
+  useEffect(() => {
+    const onLocalUpdate = (next: WidgetPlacementsDto) => {
+      setPlacements(next);
+    };
+    widgetPlacementListeners.add(onLocalUpdate);
+    return () => {
+      widgetPlacementListeners.delete(onLocalUpdate);
+    };
+  }, []);
+
+  const load = useCallback(() => {
+    let active = true;
+    rpc
+      .call("getWidgetPlacements", null)
+      .then((next) => {
+        if (!active || !isValidWidgetPlacements(next)) return;
+        broadcastWidgetPlacements(next);
+      })
+      .catch(() => {
+        // Keep local/default placements when server lacks or fails RPC.
+      });
+    return () => {
+      active = false;
+    };
+  }, [rpc]);
+
+  useEffect(() => load(), [load]);
+
+  useRealtime("widgets-updated", (payload) => {
+    if (isValidWidgetPlacements(payload)) {
+      broadcastWidgetPlacements(payload);
+    } else {
+      load();
+    }
+  });
+
+  const updatePlacements = useCallback(
+    (patch: Partial<WidgetPlacementsDto>) => {
+      const current = readCachedWidgetPlacements();
+      const optimistic: WidgetPlacementsDto = {
+        threadHeader: patch.threadHeader ?? current.threadHeader,
+        threadInfo: patch.threadInfo ?? current.threadInfo,
+        homepage: patch.homepage ?? current.homepage,
+      };
+      broadcastWidgetPlacements(optimistic);
+      rpc
+        .call("setWidgetPlacements", patch)
+        .then((saved) => {
+          if (isValidWidgetPlacements(saved)) {
+            broadcastWidgetPlacements(saved);
+          }
+        })
+        .catch(() => {
+          // Local placement already updated in storage.
+        });
+    },
+    [rpc],
+  );
+
+  return { placements, updatePlacements };
+}
+
+function useThreadReceiptData(threadId: string, enabled = true) {
   const rpc = useRpc<typeof rpcContract>();
   const connectionState = useRealtimeConnectionState();
   const [receipt, setReceipt] = useState<ThreadReceiptDto | null>(null);
   const hasConnectedRef = useRef(false);
 
   const load = useCallback(() => {
-    if (!threadId) return () => {};
+    if (!enabled || !threadId) return () => {};
     let active = true;
     rpc
       .call("getThreadReceipt", { threadId })
@@ -332,7 +465,7 @@ function useThreadReceiptData(threadId: string) {
     return () => {
       active = false;
     };
-  }, [rpc, threadId]);
+  }, [enabled, rpc, threadId]);
 
   useEffect(() => load(), [load]);
 
@@ -725,68 +858,134 @@ function AgentUsageSpendWidget({
   );
 }
 
-/** Strictly thread-only 256px neutral receipt card (never shows global totals, plan, or balance). */
-function ThreadReceiptCard({ receipt }: { receipt: ThreadReceiptDto }) {
-  const showSaved = receipt.savedUsd > 0;
-  const showCanSave = !showSaved && receipt.canSaveUsd > 0;
-  return (
-    <div className="fl-spend-root">
-      <div className="fl-bb-pop">
-        <div className="fl-bb-pop-head">
-          <span className="fl-bb-pop-title">Thread</span>
-          <span className="fl-bb-pop-summary fl-mono">
-            <strong>{receipt.paidLabel}</strong>
-            <span className="fl-dot">·</span>
-            <span>{receipt.tokensLabel}</span>
+function ProviderLogo({ id, isFluence, size = 14 }: { id: string; isFluence: boolean; size?: number }) {
+  const resolved = id || (isFluence ? "fluence" : "other");
+  if (resolved === "fluence") {
+    return <FluenceMark size={size} />;
+  }
+  return <ToolLogoSvg id={resolved} size={size} />;
+}
+
+/** Strictly thread-only receipt card (never shows global totals, plan, or balance). */
+export function ThreadReceiptCard({
+  receipt,
+  collapsible = false,
+  defaultOpen = false,
+}: {
+  receipt: ThreadReceiptDto;
+  collapsible?: boolean;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState<boolean>(() =>
+    collapsible ? readInitialInfoOpen(defaultOpen) : true,
+  );
+  const showCanSave = !receipt.isFluence && receipt.canSaveUsd > 0;
+  const providerName = receipt.providerLabel || (receipt.isFluence ? "Fluence" : "External API");
+  const rates = receipt.rates;
+
+  const toggleOpen = () => {
+    const next = !open;
+    setOpen(next);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(INFO_OPEN_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+  };
+
+  const body = (
+    <>
+      <div className="fl-kv-top">
+        <div className="fl-kv-row">
+          <span className="fl-kv-k">Provider</span>
+          <span className="fl-kv-v">
+            {receipt.isFluence ? (
+              <FluenceMark size={14} />
+            ) : (
+              <ProviderLogo id={receipt.providerId} isFluence={false} size={14} />
+            )}
+            <span>{providerName}</span>
           </span>
         </div>
-
-        <div className="fl-bb-tok-strip">
-          <div className="fl-bb-tok-cell">
-            <span className="fl-bb-tok-k">In</span>
-            <span className="fl-bb-tok-v fl-mono">{receipt.inputTokensLabel}</span>
-          </div>
-          <div className="fl-bb-tok-cell">
-            <span className="fl-bb-tok-k">Out</span>
-            <span className="fl-bb-tok-v fl-mono">{receipt.outputTokensLabel}</span>
-          </div>
-          <div className="fl-bb-tok-cell" title={`${receipt.cachedTokensLabel} cached`}>
-            <span className="fl-bb-tok-k">Cached</span>
-            <span className="fl-bb-tok-v fl-mono">{receipt.cachedLabel}</span>
-          </div>
-        </div>
-
-        <div className="fl-bb-pop-meta">
-          <div className="fl-bb-kv">
-            <span className="fl-bb-k">Model</span>
-            <span className="fl-bb-v fl-mono">{receipt.model}</span>
-          </div>
-          {showSaved ? (
-            <div className="fl-bb-kv">
-              <span className="fl-bb-k">Saved</span>
-              <span className="fl-bb-v fl-bb-v-save fl-mono">
-                <FluenceMark size={15} />
-                <span>
-                  {receipt.savedDeltaLabel}
-                  {receipt.discountPct > 0 ? ` (${receipt.pctLabel})` : ""}
-                </span>
-              </span>
-            </div>
-          ) : null}
-          {showCanSave ? (
-            <div className="fl-bb-kv">
-              <span className="fl-bb-k">Can save</span>
-              <span className="fl-bb-v fl-bb-v-cansave fl-mono">
-                <FluenceMark size={15} />
-                <span>
-                  {receipt.canSaveLabel}
-                  {receipt.canSavePctLabel ? ` (${receipt.canSavePctLabel})` : ""}
-                </span>
-              </span>
-            </div>
-          ) : null}
+        <div className="fl-kv-row">
+          <span className="fl-kv-k">Model</span>
+          <span className="fl-kv-v">
+            {receipt.modelVendor ? <ToolLogoSvg id={receipt.modelVendor} size={14} /> : null}
+            <span>{receipt.model}</span>
+          </span>
         </div>
       </div>
+
+      <div className="fl-ledger">
+        <span />
+        <span className="fl-l-head">Tokens</span>
+        <span className="fl-l-head">
+          Cost <span className="fl-l-unit">/1M</span>
+        </span>
+
+        <span className="fl-l-k">Input</span>
+        <span className="fl-l-tok fl-mono">{receipt.uncachedInputTokensLabel}</span>
+        <span className="fl-l-rate fl-mono">{rates ? rates.inputLabel : "—"}</span>
+
+        <span className="fl-l-k">Output</span>
+        <span className="fl-l-tok fl-mono">{receipt.outputTokensLabel}</span>
+        <span className="fl-l-rate fl-mono">{rates ? rates.outputLabel : "—"}</span>
+
+        <span className="fl-l-k">
+          Cached
+          {receipt.cachedPct > 0 ? <span className="fl-l-pct"> · {receipt.cachedLabel}</span> : null}
+        </span>
+        <span className="fl-l-tok fl-mono">{receipt.cachedTokensLabel}</span>
+        <span className="fl-l-rate fl-mono">{rates ? rates.cacheReadLabel : "—"}</span>
+      </div>
+
+      {showCanSave ? (
+        <div className="fl-bb-cansave-row">
+          <span className="fl-kv-k">Can save</span>
+          <span className="fl-kv-v fl-bb-v-cansave fl-mono">
+            <FluenceMark size={14} />
+            <span>
+              {receipt.canSaveLabel}
+              {receipt.canSavePctLabel ? ` (${receipt.canSavePctLabel})` : ""}
+            </span>
+          </span>
+        </div>
+      ) : null}
+    </>
+  );
+
+  if (collapsible) {
+    return (
+      <div className="fl-spend-root">
+        <div className="fl-bb-pop is-collapsible">
+          <button
+            type="button"
+            className="fl-fold-bar fl-mono"
+            aria-expanded={open}
+            onClick={toggleOpen}
+          >
+            <span className="fl-fold-bar-left">
+              <ProviderLogo id={receipt.providerId} isFluence={receipt.isFluence} size={14} />
+              <strong className="fl-bb-pill-paid">{receipt.paidLabel}</strong>
+              <span className="fl-bb-pill-dot">·</span>
+              <span className="fl-bb-pill-tok">{receipt.tokensLabel}</span>
+            </span>
+            <span className="fl-fold-bar-right">
+              {!open && receipt.cachedPct > 0 ? <span>{receipt.cachedLabel} cache</span> : null}
+              <CaretIcon />
+            </span>
+          </button>
+          {open ? <div className="fl-fold-body">{body}</div> : null}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fl-spend-root">
+      <div className="fl-bb-pop is-floating">{body}</div>
     </div>
   );
 }
@@ -801,7 +1000,8 @@ function ThreadHeaderSpendAction({
   threadId,
   isCompactViewport,
 }: ThreadHeaderActionProps) {
-  const receipt = useThreadReceiptData(threadId);
+  const { placements } = useWidgetPlacements();
+  const receipt = useThreadReceiptData(threadId, placements.threadHeader);
   const [openState, setOpenState] = useState<{
     threadId: string;
     top: number;
@@ -810,14 +1010,14 @@ function ThreadHeaderSpendAction({
   const pillRef = useRef<HTMLButtonElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
 
-  const open = openState?.threadId === threadId;
+  const open = placements.threadHeader && openState?.threadId === threadId;
 
   const measureCoords = useCallback((): { top: number; right: number } | null => {
     const el = pillRef.current;
     if (!el || typeof window === "undefined") return null;
     const rect = el.getBoundingClientRect();
     const rawRight = window.innerWidth - rect.right;
-    const maxRight = Math.max(8, window.innerWidth - 264);
+    const maxRight = Math.max(8, window.innerWidth - 272);
     return {
       top: Math.round(rect.bottom + 6),
       right: Math.round(Math.max(8, Math.min(maxRight, rawRight))),
@@ -858,7 +1058,9 @@ function ThreadHeaderSpendAction({
     };
   }, [open, threadId, measureCoords]);
 
-  if (!receipt?.hasData) return null;
+  if (!placements.threadHeader || !receipt?.hasData) return null;
+
+  const providerName = receipt.providerLabel || (receipt.isFluence ? "Fluence" : "External API");
 
   return (
     <span className="fl-spend-root fl-bb-header-slot">
@@ -868,7 +1070,7 @@ function ThreadHeaderSpendAction({
         className="fl-bb-pill fl-mono"
         aria-expanded={open}
         aria-haspopup="dialog"
-        title={`${receipt.paidLabel} · ${receipt.inputTokensLabel} in / ${receipt.outputTokensLabel} out · ${receipt.cachedLabel} cached`}
+        title={`${providerName} · ${receipt.paidLabel} · ${receipt.tokensLabel} tok`}
         onClick={(event) => {
           event.stopPropagation();
           if (open) {
@@ -879,6 +1081,7 @@ function ThreadHeaderSpendAction({
           setOpenState({ threadId, ...measured });
         }}
       >
+        <ProviderLogo id={receipt.providerId} isFluence={receipt.isFluence} size={14} />
         <span className="fl-bb-pill-paid">{receipt.paidLabel}</span>
         {!isCompactViewport ? (
           <>
@@ -912,12 +1115,13 @@ function ThreadHeaderSpendAction({
 }
 
 function ThreadSpendInfoSection({ threadId }: ExperimentalThreadInfoProps) {
-  const receipt = useThreadReceiptData(threadId);
-  if (!receipt?.hasData) return null;
+  const { placements } = useWidgetPlacements();
+  const receipt = useThreadReceiptData(threadId, placements.threadInfo);
+  if (!placements.threadInfo || !receipt?.hasData) return null;
 
   return (
     <InfoSection label="Thread spend">
-      <ThreadReceiptCard receipt={receipt} />
+      <ThreadReceiptCard receipt={receipt} collapsible />
     </InfoSection>
   );
 }
@@ -933,11 +1137,125 @@ function SpendNavPanel() {
 }
 
 function SpendHomepageSection() {
+  const { placements } = useWidgetPlacements();
+  if (!placements.homepage) {
+    return <span data-fl-hidden="true" hidden />;
+  }
   return <AgentUsageSpendWidget defaultDensity="folded" persistDensity />;
 }
 
-function SpendSettingsSection() {
-  return <AgentUsageSpendWidget defaultDensity="full" />;
+function PlacementGraphic({ slot }: { slot: "threadHeader" | "threadInfo" | "homepage" }) {
+  if (slot === "threadHeader") {
+    return (
+      <svg className="fl-mini-win" viewBox="0 0 46 30" fill="none" aria-hidden="true">
+        <line x1="0" y1="9" x2="46" y2="9" stroke="var(--c-line-strong)" strokeWidth="1" />
+        <line x1="33" y1="9" x2="33" y2="30" stroke="var(--c-line)" strokeWidth="1" />
+        <rect x="20" y="2.5" width="12" height="4.5" rx="1.5" fill="var(--c-accent)" />
+        <rect x="14" y="11.5" width="17" height="13" rx="2" fill="var(--c-surface)" stroke="var(--c-accent)" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (slot === "threadInfo") {
+    return (
+      <svg className="fl-mini-win" viewBox="0 0 46 30" fill="none" aria-hidden="true">
+        <line x1="0" y1="7" x2="46" y2="7" stroke="var(--c-line)" strokeWidth="1" />
+        <line x1="29" y1="7" x2="29" y2="30" stroke="var(--c-line-strong)" strokeWidth="1" />
+        <rect x="31.5" y="16" width="12" height="11" rx="1.8" fill="var(--c-accent)" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="fl-mini-win" viewBox="0 0 46 30" fill="none" aria-hidden="true">
+      <line x1="10" y1="0" x2="10" y2="30" stroke="var(--c-line)" strokeWidth="1" />
+      <rect x="15" y="6" width="25" height="9" rx="2" fill="var(--c-surface)" stroke="var(--c-line-strong)" strokeWidth="1" />
+      <rect x="15" y="18" width="25" height="6.5" rx="1.8" fill="var(--c-accent)" />
+    </svg>
+  );
+}
+
+export function SpendSettingsSection() {
+  const { placements, updatePlacements } = useWidgetPlacements();
+  const navigate = useBbNavigate() as ReturnType<typeof useBbNavigate> & {
+    toPluginPanel?: (panelId: string) => void;
+  };
+
+  const items: readonly {
+    key: keyof WidgetPlacementsDto;
+    name: string;
+    detail: string;
+    ariaLabel: string;
+  }[] = [
+    {
+      key: "threadHeader",
+      name: "Thread header",
+      detail: "Top bar pill and spend popover",
+      ariaLabel: "Show widget in thread header",
+    },
+    {
+      key: "threadInfo",
+      name: "Thread info",
+      detail: "Card in the right thread info panel",
+      ariaLabel: "Show widget in thread info panel",
+    },
+    {
+      key: "homepage",
+      name: "Home page",
+      detail: "Summary card below New thread",
+      ariaLabel: "Show widget on home page",
+    },
+  ];
+
+  return (
+    <div className="fl-spend-root">
+      <div className="fl-widgets-wrap">
+        <div className="fl-widgets-card">
+          {items.map((item) => {
+            const checked = placements[item.key];
+            const toggle = () => updatePlacements({ [item.key]: !checked });
+            return (
+              <div
+                key={item.key}
+                className="fl-place-row"
+                onClick={toggle}
+              >
+                <div className="fl-place-left">
+                  <PlacementGraphic slot={item.key} />
+                  <div className="fl-place-text">
+                    <span className="fl-place-name">{item.name}</span>
+                    <span className="fl-place-sub">{item.detail}</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  className="fl-switch"
+                  aria-checked={checked}
+                  aria-label={item.ariaLabel}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggle();
+                  }}
+                >
+                  <span className="fl-switch-thumb" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {typeof navigate.toPluginPanel === "function" ? (
+          <div className="fl-widgets-foot">
+            <button
+              type="button"
+              className="fl-open-panel-btn"
+              onClick={() => navigate.toPluginPanel?.("spend")}
+            >
+              Open AI Spend →
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 export default definePluginApp((app) => {
@@ -957,7 +1275,7 @@ export default definePluginApp((app) => {
 
   app.slots.settingsSection({
     id: "spend-overview",
-    title: "AI Spend",
+    title: "Widgets",
     component: SpendSettingsSection,
   });
 

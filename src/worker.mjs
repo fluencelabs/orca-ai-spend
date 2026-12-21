@@ -1,3 +1,6 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { collectUsage, spendReport } from "./engine.mjs";
 import { openPanel } from "./open-panel.mjs";
 import { claimJoin, leaveRanking, pendingJoin, rankingState, RANKING_URL, readSource, startJoin } from "./ranking.mjs";
@@ -30,7 +33,36 @@ const isToday = (report) =>
  */
 export function todayLabel(report) {
   const { totalTokensLabel, apiSpendUsd, apiSpendLabel } = report.periods.today;
+  if (apiSpendUsd > 0 && report.mode === "connected" && !report.accountUnavailable && !report.keyRefused) {
+    return `ϕ ${apiSpendLabel} · ${totalTokensLabel} tokens`;
+  }
   return apiSpendUsd > 0 ? `${totalTokensLabel} tokens · ${apiSpendLabel}` : `${totalTokensLabel} tokens`;
+}
+
+/** @param {string | undefined} homeDir */
+const widgetsPath = (homeDir) => path.join(homeDir ?? os.homedir(), ".cache", "ai-spend", "orca-widgets.json");
+
+/** @param {string | undefined} homeDir */
+function readWidgets(homeDir) {
+  try {
+    const raw = JSON.parse(readFileSync(widgetsPath(homeDir), "utf8"));
+    return { statusBar: raw?.statusBar !== false };
+  } catch {
+    return { statusBar: true };
+  }
+}
+
+/** @param {string | undefined} homeDir @param {{ statusBar: boolean }} widgets */
+function writeWidgets(homeDir, widgets) {
+  try {
+    const file = widgetsPath(homeDir);
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    const draft = `${file}.${process.pid}`;
+    writeFileSync(draft, JSON.stringify(widgets), { mode: 0o600 });
+    renameSync(draft, file);
+  } catch {
+    // Non-fatal: in-memory state still updates the host.
+  }
 }
 
 /**
@@ -54,6 +86,8 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
   /** Fluence did not accept the key kept here. */
   let refused = false;
   let stopped = false;
+  let widgets = readWidgets(homeDir);
+  let hidStatusBar = !widgets.statusBar;
 
   /** @param {unknown} error */
   const log = (error) => {
@@ -85,7 +119,13 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
       const report = spendReport(usage);
       cached = { at: Date.now(), report };
       post("spend-updated");
-      if (!stopped) void orca.host.call("statusBar.update", { id: "today", text: todayLabel(report), tooltip: "AI Spend today" }).catch(log);
+      if (!stopped) {
+        const update = widgets.statusBar
+          ? { id: "today", text: todayLabel(report), tooltip: "AI Spend today", ...(hidStatusBar ? { visible: true } : {}) }
+          : { id: "today", visible: false };
+        if (widgets.statusBar) hidStatusBar = false;
+        void orca.host.call("statusBar.update", update).catch(log);
+      }
       void updateRanking(usage, report, joined);
       incomplete = usage.catalog.length === 0 || usage.accountUnavailable;
       if (incomplete) retrySoon();
@@ -176,6 +216,29 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
       return { url, text };
     },
     hasKey: async () => ({ saved: Boolean(await orca.secrets.get(KEY)), refused }),
+    getWidgets: async () => ({ ...widgets }),
+    /** @param {{ statusBar?: boolean }} input */
+    async setWidgets(input) {
+      const next = { statusBar: typeof input?.statusBar === "boolean" ? input.statusBar : widgets.statusBar };
+      widgets = next;
+      writeWidgets(homeDir, next);
+      if (!stopped) {
+        if (next.statusBar) {
+          hidStatusBar = false;
+          void orca.host.call("statusBar.update", {
+            id: "today",
+            text: cached ? todayLabel(cached.report) : "AI Spend",
+            tooltip: "AI Spend today",
+            visible: true,
+          }).catch(log);
+        } else {
+          hidStatusBar = true;
+          void orca.host.call("statusBar.update", { id: "today", visible: false }).catch(log);
+        }
+      }
+      post("widgets-updated");
+      return { ...widgets };
+    },
     /** @param {{ key: string | null }} input */
     async setKey({ key }) {
       if (key) {
@@ -196,6 +259,7 @@ export function start(orca, { homeDir, env, platform, fetchImpl = fetch, show = 
   orca.commands.register("refresh", () => {
     refresh().catch(log);
   });
+  orca.commands.register("toggleStatusBar", () => handlers.setWidgets({ statusBar: !widgets.statusBar }));
   orca.commands.register("leave", async () => {
     clearTimeout(joinTimer);
     await leaveRanking({ homeDir, fetchImpl });
